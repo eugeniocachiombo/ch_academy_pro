@@ -431,6 +431,26 @@ export async function seedAcademic(tx: any = prisma) {
         console.log("Grau Acadêmico criada/actualizada:", degree);
     }
 
+    const periodstudies = ["I Trimestre", "II Trimestre", "III Trimestre"];
+    for (const period of periodstudies) {
+        const existing = await tx.periodstudy.findFirst({
+            where: {
+            name: period,
+            school_id: null,
+            },
+        });
+
+        if (!existing) {
+            await tx.periodstudy.create({
+            data: {
+                name: period,
+                editable: false,
+                school_id: null,
+            },
+            });
+        }
+    }
+
     console.log("\n========== RESUMO DO SEED ACADÉMICO ==========");
     console.log(`Cursos:                cadastrados=${stats.courses.created} atualizados=${stats.courses.updated} falhas=${stats.courses.failed}`);
     console.log(`Classes:               cadastradas=${stats.classes.created} já existiam=${stats.classes.existing} falhas=${stats.classes.failed}`);

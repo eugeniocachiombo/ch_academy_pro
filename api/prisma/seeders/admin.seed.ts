@@ -13,6 +13,8 @@ const modules = [
     { key: "positions", label: "Cargos" },
     { key: "employees", label: "Funcionários" },
     { key: "student-presences", label: "Presença de Estudantes" },
+    { key: "periodstudies", label: "Trimestre" },
+    
 
     
     { key: "courses", label: "Cursos" },
