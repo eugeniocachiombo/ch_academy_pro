@@ -4,7 +4,10 @@ import {
   createPeriodstudySchema,
   updatePeriodstudySchema,
 } from "../validators/periodstudy.schema.js";
-import { sanitizePeriodstudyData } from "../utils/periodstudy.utils.js";
+import {
+  deactivateOtherActivePeriodstudies,
+  sanitizePeriodstudyData,
+} from "../utils/periodstudy.utils.js";
 
 class PeriodstudyService extends BaseService {
   constructor() {
@@ -21,12 +24,24 @@ class PeriodstudyService extends BaseService {
     );
   }
 
-  protected override async beforeCreate(data: any, _ctx: CrudContext): Promise<any> {
-    return sanitizePeriodstudyData(data);
+  protected override async beforeCreate(data: any, ctx: CrudContext): Promise<any> {
+    const cleanData = sanitizePeriodstudyData(data);
+    if (cleanData?.isCurrent === true) {
+      await deactivateOtherActivePeriodstudies(periodstudyRepository, { ...ctx, data: cleanData });
+    }
+    return cleanData;
   }
 
-  protected override async beforeUpdate(data: any, _ctx: CrudContext): Promise<any> {
-    return sanitizePeriodstudyData(data);
+  protected override async beforeUpdate(data: any, ctx: CrudContext): Promise<any> {
+    const cleanData = sanitizePeriodstudyData(data);
+    if (cleanData?.isCurrent === true) {
+      await deactivateOtherActivePeriodstudies(
+        periodstudyRepository,
+        { ...ctx, data: cleanData },
+        data?.id
+      );
+    }
+    return cleanData;
   }
 }
 

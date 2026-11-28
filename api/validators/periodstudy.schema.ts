@@ -14,6 +14,11 @@ const periodstudyBaseSchema = z.object({
       invalid_type_error: "O campo editable é inválido",
     })
     .optional(),
+  isCurrent: z
+    .boolean({
+      invalid_type_error: "O campo isCurrent é inválido",
+    })
+    .optional(),
   school_id: z
     .number({
       error: "O school_id é inválido",
