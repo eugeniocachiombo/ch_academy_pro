@@ -2,6 +2,7 @@ model Periodstudy {
   id       Int      @id @default(autoincrement())
   name     String   
   editable Boolean? @default(true)
+  isCurrent Boolean @default(false)
 
   school_id Int?
   school    School? @relation(fields: [school_id], references: [id])
