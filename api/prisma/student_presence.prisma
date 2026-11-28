@@ -4,21 +4,23 @@ model StudentPresence {
   groupconfig_id Int
   teacher_id     Int
   subject_id     Int
+  periodstudy_id Int?
   schedule_id    Int?
   school_id      Int?
   created_by     Int?
 
-  groupconfig Groupconfig @relation(fields: [groupconfig_id], references: [id], onDelete: Cascade)
-  teacher     Teacher     @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
-  subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
-  schedule    Schedule?   @relation(fields: [schedule_id], references: [id], onDelete: SetNull)
-  school      School?     @relation(fields: [school_id], references: [id])
-  author      User?       @relation("StudentPresenceAuthor", fields: [created_by], references: [id], onDelete: SetNull)
+  groupconfig Groupconfig  @relation(fields: [groupconfig_id], references: [id], onDelete: Cascade)
+  teacher     Teacher      @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  subject     Subject      @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  periodstudy Periodstudy? @relation(fields: [periodstudy_id], references: [id], onDelete: SetNull)
+  schedule    Schedule?    @relation(fields: [schedule_id], references: [id], onDelete: SetNull)
+  school      School?      @relation(fields: [school_id], references: [id])
+  author      User?        @relation("StudentPresenceAuthor", fields: [created_by], references: [id], onDelete: SetNull)
 
   createdAt DateTime? @default(now())
   updatedAt DateTime? @updatedAt
 
   student_presence_lists StudentPresenceList[]
 
-  @@unique([school_id, teacher_id, date, groupconfig_id, subject_id, schedule_id])
+  @@unique([school_id, teacher_id, date, groupconfig_id, subject_id, periodstudy_id, schedule_id])
 }

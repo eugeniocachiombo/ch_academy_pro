@@ -1,15 +1,16 @@
 model Periodstudy {
-  id       Int      @id @default(autoincrement())
-  name     String   
-  editable Boolean? @default(true)
-  isCurrent Boolean @default(false)
+  id        Int      @id @default(autoincrement())
+  name      String
+  editable  Boolean? @default(true)
+  isCurrent Boolean  @default(false)
 
   school_id Int?
   school    School? @relation(fields: [school_id], references: [id])
 
-  createdAt   DateTime?    @default(now())
-  updatedAt   DateTime?    @updatedAt
-  periodtests Periodtest[]
+  createdAt        DateTime?         @default(now())
+  updatedAt        DateTime?         @updatedAt
+  periodtests      Periodtest[]
+  studentPresences StudentPresence[]
 
   @@unique([name, school_id])
 }
