@@ -33,7 +33,7 @@ export const usePeriodstudyStore = defineStore('periodstudy', () => {
     error.value = null;
     try {
       const response = await api.get<Periodstudy[]>('/periodstudies');
-      periodstudies.value = response;
+      periodstudies.value = response.sort((a, b) => a.name > b.name);
       return response;
     } catch (err: any) {
       const parsed: ParsedError = handleError(err, 'Erro ao carregar trimestres.');
