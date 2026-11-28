@@ -99,4 +99,10 @@ export const academicRoutes: RouteRecordRaw[] = [
     component: () => import('@/views/academic/SchedulesView.vue'), 
     meta: { permission: 'schedules.manage' } 
   },
+  { 
+    path: '/academico/trimestres', 
+    name: 'periodstudies', 
+    component: () => import('@/views/academic/PeriodstudiesView.vue'), 
+    meta: { permission: 'periodstudies.manage' } 
+  },
 ]
