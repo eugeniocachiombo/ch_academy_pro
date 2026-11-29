@@ -1,24 +1,28 @@
-import * as XLSX from "xlsx";
+import Handlebars from "handlebars";
 import PdfPrinter from "pdfmake";
-import { existsSync } from "node:fs";
+import * as cheerio from "cheerio";
+import * as XLSX from "xlsx";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 
-export interface ExportTable {
-    headers: string[];
-    rows: unknown[][];
-}
+type Html = cheerio.CheerioAPI;
+type Node = cheerio.Cheerio<any>;
 
-export interface ExportDocument {
-    fileName: string;
-    title: string;
-    school: string;
-    fields: Array<[string, unknown]>;
-    tables: ExportTable[];
-    summary?: string;
-}
+const TEMPLATES_DIR = path.resolve(process.cwd(), "templates");
+const LOGO_PATH = path.resolve(process.cwd(), "assets", "insignia_de_anngola.jpg");
 
-const LOGO_PATH = path.resolve(process.cwd(), "assets", "emblema_angola.png");
+const PAGE_MARGIN = 34;
+const CONTENT_WIDTH = 595 - PAGE_MARGIN * 2;
+
+const PDF_STYLE = {
+    fontSize: 10,
+    tableFontSize: 9,
+    logoWidth: 60,
+    headerLineWidth: 1.5,
+    tableHeaderColor: "#f3f4f6",
+    headingSizes: { h1: 18, h2: 14, h3: 12 } as Record<string, number>,
+};
 
 const FONTS = {
     Helvetica: {
@@ -29,59 +33,157 @@ const FONTS = {
     },
 };
 
+const EXCEL_SELECTOR = ".topo p, h1, h2, h3, .campos > *, .resumo, table";
+
 const printer = new PdfPrinter(FONTS);
 
-const toText = (value: unknown): string => String(value ?? "");
+const readTemplate = (file: string): string =>
+    readFileSync(path.join(TEMPLATES_DIR, file), "utf-8");
 
-const buildPdfHeader = (document: ExportDocument): Content[] => {
-    const logo: Content[] = existsSync(LOGO_PATH)
-        ? [{ image: LOGO_PATH, width: 60, alignment: "center", margin: [0, 0, 0, 6] }]
-        : [];
+const readLogo = (): string | null =>
+    existsSync(LOGO_PATH)
+        ? `data:image/jpeg;base64,${readFileSync(LOGO_PATH).toString("base64")}`
+        : null;
+
+const cleanText = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+export const renderTemplate = (templateFile: string, data: Record<string, unknown>): string => {
+    const conteudo = Handlebars.compile(readTemplate(templateFile))(data);
+
+    return Handlebars.compile(readTemplate("base.html"))({
+        ...data,
+        logo: readLogo(),
+        conteudo,
+    });
+};
+
+const inlineRuns = ($: Html, node: Node, bold = false): any[] =>
+    node
+        .contents()
+        .toArray()
+        .flatMap((child: any) => {
+            if (child.type === "text") {
+                const text = String(child.data).replace(/\s+/g, " ");
+                return text.trim() ? [{ text, bold }] : [];
+            }
+
+            if (child.type !== "tag" || child.name === "img") return [];
+
+            const isBold = bold || child.name === "strong" || child.name === "b";
+            return inlineRuns($, $(child), isBold);
+        });
+
+const headerToPdf = ($: Html, node: Node): Content[] => {
+    const items = node
+        .children()
+        .toArray()
+        .flatMap((element): Content[] => {
+            const child = $(element);
+
+            if (child.is("img")) {
+                const source = child.attr("src");
+                return source
+                    ? [{ image: source, width: PDF_STYLE.logoWidth, alignment: "center", margin: [0, 0, 0, 6] }]
+                    : [];
+            }
+
+            return [{ text: inlineRuns($, child), alignment: "center" }];
+        });
+
+    const line: Content = {
+        canvas: [
+            { type: "line", x1: 0, y1: 0, x2: CONTENT_WIDTH, y2: 0, lineWidth: PDF_STYLE.headerLineWidth },
+        ],
+        margin: [0, 6, 0, 12],
+    };
+
+    return [...items, line];
+};
+
+const tableToPdf = ($: Html, node: Node): Content => {
+    const trs = node.find("tr").toArray();
+    if (!trs.length) return { text: "" };
+
+    const rows = trs.map((tr) => {
+        const row = $(tr);
+        const isHeader = row.children("td").length === 0;
+
+        return row
+            .children("th, td")
+            .toArray()
+            .map((cell) => ({
+                text: cleanText($(cell).text()),
+                bold: isHeader,
+                fillColor: isHeader ? PDF_STYLE.tableHeaderColor : undefined,
+            }));
+    });
+
+    const widths = $(trs[0])
+        .children("th, td")
+        .toArray()
+        .map((cell) => Number($(cell).attr("data-width")) || "*");
+
+    const hasHeader = $(trs[0]).children("td").length === 0;
+
+    return {
+        margin: [0, 10, 0, 0],
+        fontSize: PDF_STYLE.tableFontSize,
+        table: { headerRows: hasHeader ? 1 : 0, widths, body: rows },
+    };
+};
+
+const blockToPdf = ($: Html, node: Node): Content[] => {
+    if (node.is(".topo")) return headerToPdf($, node);
+
+    if (node.is("h1, h2, h3")) {
+        const tag = node.get(0)?.tagName ?? "h2";
+        return [
+            {
+                text: inlineRuns($, node),
+                fontSize: PDF_STYLE.headingSizes[tag],
+                bold: true,
+                margin: [0, 6, 0, 8],
+            },
+        ];
+    }
+
+    if (node.is(".campos")) {
+        return node
+            .children()
+            .toArray()
+            .map((element) => ({ text: inlineRuns($, $(element)), margin: [0, 0, 0, 2] }));
+    }
+
+    if (node.is("table")) return [tableToPdf($, node)];
+
+    if (!cleanText(node.text())) return [];
 
     return [
-        ...logo,
-        { text: "REPÚBLICA DE ANGOLA", bold: true, alignment: "center" },
-        { text: "MINISTÉRIO DA EDUCAÇÃO", bold: true, alignment: "center" },
-        { text: toText(document.school), alignment: "center", margin: [0, 0, 0, 12] },
-        { text: document.title, fontSize: 14, bold: true, margin: [0, 0, 0, 10] },
+        {
+            text: inlineRuns($, node),
+            alignment: node.is(".center") ? "center" : node.is(".right") ? "right" : "left",
+            margin: [0, 8, 0, 0],
+        },
     ];
 };
 
-const buildPdfFields = (fields: ExportDocument["fields"]): Content[] =>
-    fields.map(([label, value]) => ({
-        text: [{ text: `${label}: `, bold: true }, toText(value)],
-        fontSize: 10,
-        margin: [0, 0, 0, 2],
-    }));
+export const htmlToPdf = (html: string): Promise<Buffer> => {
+    const $ = cheerio.load(html);
 
-const buildPdfTable = (table: ExportTable): Content => ({
-    margin: [0, 12, 0, 0],
-    table: {
-        headerRows: 1,
-        widths: table.headers.map(() => "*"),
-        body: [
-            table.headers.map((header) => ({ text: header, bold: true, fillColor: "#f3f4f6" })),
-            ...table.rows.map((row) => row.map(toText)),
-        ],
-    },
-    fontSize: 9,
-});
+    const content = $("body")
+        .children()
+        .toArray()
+        .flatMap((element) => blockToPdf($, $(element)));
 
-const buildPdfDefinition = (document: ExportDocument): TDocumentDefinitions => ({
-    pageSize: "A4",
-    pageMargins: [34, 34, 34, 34],
-    defaultStyle: { font: "Helvetica", fontSize: 10 },
-    content: [
-        ...buildPdfHeader(document),
-        ...buildPdfFields(document.fields),
-        ...document.tables.map(buildPdfTable),
-        ...(document.summary ? [{ text: document.summary, margin: [0, 12, 0, 0] }] : []),
-    ],
-});
+    const definition: TDocumentDefinitions = {
+        pageSize: "A4",
+        pageMargins: [PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN, PAGE_MARGIN],
+        defaultStyle: { font: "Helvetica", fontSize: PDF_STYLE.fontSize },
+        content,
+    };
 
-export const renderPdf = (document: ExportDocument): Promise<Buffer> =>
-    new Promise((resolve, reject) => {
-        const pdf = printer.createPdfKitDocument(buildPdfDefinition(document));
+    return new Promise((resolve, reject) => {
+        const pdf = printer.createPdfKitDocument(definition);
         const chunks: Buffer[] = [];
 
         pdf.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -89,24 +191,31 @@ export const renderPdf = (document: ExportDocument): Promise<Buffer> =>
         pdf.on("error", reject);
         pdf.end();
     });
+};
 
-const buildSheetRows = (document: ExportDocument): string[][] => {
-    const rows: string[][] = [
-        ["REPÚBLICA DE ANGOLA"],
-        ["MINISTÉRIO DA EDUCAÇÃO"],
-        [toText(document.school)],
-        [],
-        [document.title],
-        ...document.fields.map(([label, value]) => [`${label}:`, toText(value)]),
-    ];
+const collectRows = (html: string): string[][] => {
+    const $ = cheerio.load(html);
+    const rows: string[][] = [];
 
-    for (const table of document.tables) {
-        rows.push([], table.headers, ...table.rows.map((row) => row.map(toText)));
-    }
+    $(EXCEL_SELECTOR).each((_, element) => {
+        const node = $(element);
 
-    if (document.summary) {
-        rows.push([], [document.summary]);
-    }
+        if (node.is("table")) {
+            node.find("tr").each((__, tr) => {
+                rows.push(
+                    $(tr)
+                        .children("th, td")
+                        .map((___, cell) => cleanText($(cell).text()))
+                        .get()
+                );
+            });
+            rows.push([]);
+            return;
+        }
+
+        const text = cleanText(node.text());
+        if (text) rows.push([text]);
+    });
 
     return rows;
 };
@@ -124,8 +233,8 @@ const buildColumnWidths = (rows: string[][]): XLSX.ColInfo[] => {
     return widths.map((wch) => ({ wch: Math.min(wch, 50) }));
 };
 
-export const renderExcel = async (document: ExportDocument): Promise<Buffer> => {
-    const rows = buildSheetRows(document);
+export const htmlToExcel = async (html: string): Promise<Buffer> => {
+    const rows = collectRows(html);
     const sheet = XLSX.utils.aoa_to_sheet(rows);
     sheet["!cols"] = buildColumnWidths(rows);
 

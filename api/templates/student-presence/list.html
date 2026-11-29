@@ -1,0 +1,32 @@
+<div class="campos">
+    <div><strong>Total de chamadas:</strong> {{total}}</div>
+  </div>
+  
+  <table>
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th>Turma</th>
+        <th>Disciplina</th>
+        <th>Professor</th>
+        <th>Presentes</th>
+        <th>Faltas</th>
+        <th>Justificados</th>
+        <th>Assiduidade</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each chamadas}}
+      <tr>
+        <td>{{data}}</td>
+        <td>{{turma}}</td>
+        <td>{{disciplina}}</td>
+        <td>{{professor}}</td>
+        <td>{{presentes}}</td>
+        <td>{{faltas}}</td>
+        <td>{{justificados}}</td>
+        <td>{{assiduidade}}%</td>
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>

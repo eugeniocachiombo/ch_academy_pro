@@ -2,28 +2,33 @@ import { Router, Request, Response } from "express";
 import { errorReport } from "../../utils/error-handler.js";
 import cryptoService from "../../services/crypto.service.js";
 import type { CrudContext } from "../../services/base.service.js";
-import { renderExcel, renderPdf, type ExportDocument } from "../../utils/export.utils.js";
+import { htmlToExcel, htmlToPdf } from "../../utils/export.utils.js";
 
 type ExportFormat = "excel" | "pdf";
 
 export const EXPORT_BASE_PATH = "/exports";
 
+export interface ExportFile {
+    fileName: string;
+    html: string;
+}
+
 export interface ExportDefinition {
     name: string;
-    loadOne: (ctx: CrudContext, id: string) => Promise<ExportDocument>;
-    loadMany: (ctx: CrudContext, query: Request["query"]) => Promise<ExportDocument>;
+    loadOne: (ctx: CrudContext, id: string) => Promise<ExportFile>;
+    loadMany: (ctx: CrudContext, query: Request["query"]) => Promise<ExportFile>;
 }
 
 const FORMATS = {
     excel: {
         extension: "xlsx",
         mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        render: renderExcel,
+        render: htmlToExcel,
     },
     pdf: {
         extension: "pdf",
         mimeType: "application/pdf",
-        render: renderPdf,
+        render: htmlToPdf,
     },
 };
 
@@ -52,7 +57,7 @@ export class ExportRouter {
         } as CrudContext;
     }
 
-    private loadDocument(req: Request, withId: boolean): Promise<ExportDocument> {
+    private loadFile(req: Request, withId: boolean): Promise<ExportFile> {
         const ctx = this.getContext(req);
 
         if (!withId) {
@@ -68,9 +73,9 @@ export class ExportRouter {
 
         return async (req: Request, res: Response) => {
             try {
-                const document = await this.loadDocument(req, withId);
-                const buffer = await render(document);
-                const safeName = document.fileName.replace(/[^a-zA-Z0-9-]+/g, "-");
+                const { fileName, html } = await this.loadFile(req, withId);
+                const buffer = await render(html);
+                const safeName = fileName.replace(/[^a-zA-Z0-9-]+/g, "-");
 
                 res.setHeader("Content-Type", mimeType);
                 res.setHeader("Content-Disposition", `attachment; filename="${safeName}.${extension}"`);

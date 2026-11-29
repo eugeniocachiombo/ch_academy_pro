@@ -1,0 +1,32 @@
+<div class="campos">
+    <div><strong>Data:</strong> ____ / ____ / ________</div>
+    <div><strong>Turma:</strong> ______________________</div>
+    <div><strong>Curso:</strong> ______________________</div>
+    <div><strong>Classe:</strong> ______________________</div>
+    <div><strong>Turno:</strong> ______________________</div>
+    <div><strong>Sala:</strong> ______________________</div>
+    <div><strong>Ano lectivo:</strong> ______________________</div>
+    <div><strong>Trimestre:</strong> ______________________</div>
+    <div><strong>Disciplina:</strong> ______________________</div>
+    <div><strong>Professor:</strong> ______________________</div>
+    <div><strong>Horário:</strong> ______________________</div>
+  </div>
+  
+  <table>
+    <thead>
+      <tr>
+        <th data-width="80">Processo</th>
+        <th>Aluno</th>
+        <th data-width="150">Assinatura</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{#each alunos}}
+      <tr>
+        <td data-padding="6">{{processo}}</td>
+        <td data-padding="6">{{nome}}</td>
+        <td data-padding="6"></td>
+      </tr>
+      {{/each}}
+    </tbody>
+  </table>
