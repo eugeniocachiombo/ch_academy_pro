@@ -4,28 +4,33 @@ import { api } from '@/services/api';
 import cryptoService from '@/services/crypto.service';
 import { handleError, type ParsedError } from '@/helpers/handle-error';
 
-
 export interface School {
   id: number;
   name: string;
-  registed_by:      number | null;
-  nif:               String | null;
-  alternative_phone: String | null;
-  email:            String | null;
-  province_id:       Number | null;
-  municipality_id:   Number | null;
+  republic: string | null;
+  minister: string | null;
+  fullname: string | null;
+  registed_by: number | null;
+  nif: string | null;
+  alternative_phone: string | null;
+  email: string | null;
+  province_id: number | null;
+  municipality_id: number | null;
   createdAt?: string;
   updatedAt?: string;
 }
 
 export interface SchoolPayload {
   name: string;
-  registed_by:      number | null;
-  nif:               String | null;
-  alternative_phone: String | null;
-  email:            String | null;
-  province_id:       Number | null;
-  municipality_id:   Number | null;
+  republic?: string | null;
+  minister?: string | null;
+  fullname?: string | null;
+  registed_by: number | null;
+  nif: string | null;
+  alternative_phone: string | null;
+  email: string | null;
+  province_id: number | null;
+  municipality_id: number | null;
 }
 
 export const useSchoolStore = defineStore('school', () => {

@@ -1,4 +1,3 @@
-<!-- SchoolsView.vue -->
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useSchoolStore, type School, type SchoolPayload } from '@/stores/school.store'
@@ -37,7 +36,15 @@ const totalCount = computed(() => schoolStore.schools.filter((s: any) => s != nu
 const filteredSchools = computed(() => {
   return schoolStore.schools.filter((s: any) => {
     if (!s) return false
-    return !searchQuery.value || s.name?.toLowerCase().includes(searchQuery.value.toLowerCase()) || (s.email && s.email.toLowerCase().includes(searchQuery.value.toLowerCase()))
+    const q = searchQuery.value.toLowerCase().trim()
+    if (!q) return true
+    return (
+      s.name?.toLowerCase().includes(q) ||
+      s.fullname?.toLowerCase().includes(q) ||
+      s.republic?.toLowerCase().includes(q) ||
+      s.minister?.toLowerCase().includes(q) ||
+      (s.email && s.email.toLowerCase().includes(q))
+    )
   })
 })
 
@@ -47,6 +54,9 @@ const openCreateModal = () => {
   selectedSchool.value = null
   formData.value = {
     name: '',
+    republic: '',
+    minister: '',
+    fullname: '',
     registed_by: null,
     nif: '',
     alternative_phone: '',
@@ -64,6 +74,9 @@ const openEditModal = (school: School) => {
   formData.value = {
     id: school.id,
     name: school.name,
+    republic: school.republic ?? '',
+    minister: school.minister ?? '',
+    fullname: school.fullname ?? '',
     registed_by: school.registed_by,
     nif: school.nif,
     alternative_phone: school.alternative_phone,
@@ -162,7 +175,7 @@ const handleDelete = async () => {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="Pesquisar por nome ou email..."
+          placeholder="Pesquisar por nome, nome completo, ministério ou email..."
           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
         />
       </div>
@@ -175,7 +188,7 @@ const handleDelete = async () => {
         :loading="schoolStore.isLoading"
         paginator
         :rows="10"
-        tableStyle="min-width: 50rem"
+        tableStyle="min-width: 60rem"
       >
         <template #empty>
           <div class="py-12 text-center text-slate-400 dark:text-slate-500">
@@ -183,34 +196,46 @@ const handleDelete = async () => {
             <p class="text-xs">Nenhum registo encontrado.</p>
           </div>
         </template>
-        <Column field="id" header="ID" sortable style="width: 10%">
+        <Column field="id" header="ID" sortable style="width: 8%">
           <template #body="slotProps">
             <span class="font-mono text-xs text-slate-500">#{{ slotProps.data.id }}</span>
           </template>
         </Column>
-        <Column field="name" header="Nome da Escola" sortable style="width: 25%">
+        <Column field="name" header="Nome da Escola" sortable style="width: 24%">
           <template #body="slotProps">
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
                 <i class="fa-solid fa-school text-xs"></i>
               </div>
-              <span class="font-semibold text-slate-900 dark:text-white text-sm">{{ slotProps.data.name }}</span>
+              <div>
+                <div class="font-semibold text-slate-900 dark:text-white text-sm">{{ slotProps.data.name }}</div>
+                <div v-if="slotProps.data.fullname" class="text-[11px] text-slate-500 dark:text-slate-400">
+                  {{ slotProps.data.fullname }}
+                </div>
+              </div>
             </div>
           </template>
         </Column>
-        <Column field="nif" header="NIF" sortable style="width: 15%">
+        <Column field="minister" header="República / Ministério" sortable style="width: 22%">
+          <template #body="slotProps">
+            <div class="text-xs">
+              <div class="font-medium text-slate-700 dark:text-slate-200">
+                {{ slotProps.data.republic || '-' }}
+              </div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                {{ slotProps.data.minister || '-' }}
+              </div>
+            </div>
+          </template>
+        </Column>
+        <Column field="nif" header="NIF" sortable style="width: 12%">
           <template #body="slotProps">
             <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ slotProps.data.nif || '-' }}</span>
           </template>
         </Column>
-        <Column field="email" header="Email" sortable style="width: 25%">
+        <Column field="email" header="Email" sortable style="width: 14%">
           <template #body="slotProps">
             <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ slotProps.data.email || '-' }}</span>
-          </template>
-        </Column>
-        <Column field="alternative_phone" header="Telefone" sortable style="width: 15%">
-          <template #body="slotProps">
-            <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ slotProps.data.alternative_phone || '-' }}</span>
           </template>
         </Column>
         <Column header="Ações" style="width: 10%">

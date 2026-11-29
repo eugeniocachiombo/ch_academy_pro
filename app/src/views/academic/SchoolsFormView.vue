@@ -1,4 +1,3 @@
-<!-- SchoolsFormView.vue -->
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useSchoolStore, type SchoolPayload } from '@/stores/school.store'
@@ -19,6 +18,9 @@ const emit = defineEmits<{
 const schoolStore = useSchoolStore()
 const form = ref<SchoolPayload & { id?: number }>({
   name: '',
+  republic: '',
+  minister: '',
+  fullname: '',
   registed_by: null,
   nif: '',
   alternative_phone: '',
@@ -47,6 +49,9 @@ watch(
     if (newData) {
       form.value = {
         ...newData,
+        republic: newData.republic ?? '',
+        minister: newData.minister ?? '',
+        fullname: newData.fullname ?? '',
         nif: newData.nif ?? '',
         alternative_phone: newData.alternative_phone ?? '',
         email: newData.email ?? ''
@@ -54,6 +59,9 @@ watch(
     } else {
       form.value = {
         name: '',
+        republic: '',
+        minister: '',
+        fullname: '',
         registed_by: null,
         nif: '',
         alternative_phone: '',
@@ -76,6 +84,9 @@ const handleSubmit = async () => {
   try {
     const payload: SchoolPayload = {
       name: form.value.name,
+      republic: form.value.republic?.trim() ? form.value.republic.trim() : null,
+      minister: form.value.minister?.trim() ? form.value.minister.trim() : null,
+      fullname: form.value.fullname?.trim() ? form.value.fullname.trim() : null,
       registed_by: form.value.registed_by ?? null,
       nif: form.value.nif ? String(form.value.nif) : null,
       alternative_phone: form.value.alternative_phone ? String(form.value.alternative_phone) : null,
@@ -130,6 +141,43 @@ const handleSubmit = async () => {
             :class="['w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none transition-all', hasError('name') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500']"
           />
           <span v-if="hasError('name')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('name') }}</span>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nome Completo (Cabeçalho)</label>
+          <input
+            v-model="form.fullname"
+            @input="clearFieldError('fullname')"
+            type="text"
+            placeholder="Ex: Complexo Escolar Sadicica"
+            :class="['w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none transition-all', hasError('fullname') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500']"
+          />
+          <span v-if="hasError('fullname')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('fullname') }}</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">República</label>
+            <input
+              v-model="form.republic"
+              @input="clearFieldError('republic')"
+              type="text"
+              placeholder="Ex: República de Angola"
+              :class="['w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-slate-200 focus:outline-none transition-all', hasError('republic') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500']"
+            />
+            <span v-if="hasError('republic')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('republic') }}</span>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Ministério</label>
+            <input
+              v-model="form.minister"
+              @input="clearFieldError('minister')"
+              type="text"
+              placeholder="Ex: Ministério da Educação"
+              :class="['w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-slate-200 focus:outline-none transition-all', hasError('minister') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500']"
+            />
+            <span v-if="hasError('minister')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('minister') }}</span>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
