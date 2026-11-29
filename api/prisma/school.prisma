@@ -1,6 +1,9 @@
 model School {
   id                Int       @id @default(autoincrement())
   name              String    @unique
+  republic          String?
+  minister          String?
+  fullname          String?
   registed_by       Int?
   nif               String?
   alternative_phone String?
