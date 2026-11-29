@@ -237,7 +237,7 @@ const handleDelete = async () => {
             </span>
           </template>
         </Column>
-        <Column header="Ações" style="width: 20%">
+        <Column header="Acções" style="width: 20%">
           <template #body="slotProps">
             <div class="flex items-center gap-1.5">
               <button

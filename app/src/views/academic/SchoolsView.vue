@@ -238,7 +238,7 @@ const handleDelete = async () => {
             <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ slotProps.data.email || '-' }}</span>
           </template>
         </Column>
-        <Column header="Ações" style="width: 10%">
+        <Column header="Acções" style="width: 10%">
           <template #body="slotProps">
             <div class="flex items-center gap-1.5" v-if="p('school.update') || p('school.delete')">
               <button

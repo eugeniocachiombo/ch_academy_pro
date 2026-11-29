@@ -198,7 +198,7 @@ const handleDelete = async () => {
             <span class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ slotProps.data.ocupation || '-' }}</span>
           </template>
         </Column>
-        <Column header="Ações" style="width: 20%">
+        <Column header="Acções" style="width: 20%">
           <template #body="slotProps">
             <div class="flex items-center gap-2">
               <button

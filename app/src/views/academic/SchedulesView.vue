@@ -228,7 +228,7 @@ const handleDelete = async () => {
             <div class="text-[11px] text-slate-500">{{ slotProps.data.start_time }} - {{ slotProps.data.end_time }}</div>
           </template>
         </Column>
-        <Column header="Ações" style="width: 10%">
+        <Column header="Acções" style="width: 10%">
           <template #body="slotProps">
             <div class="flex items-center gap-1.5" v-if="p('schedules.update') || p('schedules.delete')">
               <button

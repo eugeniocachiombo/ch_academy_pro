@@ -226,7 +226,7 @@ const handleDelete = async () => {
             </span>
           </template>
         </Column>
-        <Column header="Ações" style="width: 10%">
+        <Column header="Acções" style="width: 10%">
           <template #body="slotProps">
             <div class="flex items-center gap-1.5" v-if="p('years.update') || p('years.delete')">
               <button
