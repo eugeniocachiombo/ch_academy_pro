@@ -6,8 +6,8 @@
   <style>
     body { font-family: Arial, sans-serif; margin: 0; color: #111; }
     .topo { text-align: center; border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 16px; }
-    .topo p { margin: 2px 0; }
-    .topo img { height: 70px; }
+    .topo img { height: 70px; display: block; margin: 0 auto 8px; }
+    .topo p { margin: 10px 0; line-height: 1.35; }
     .campos { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 16px; font-size: 13px; }
     .resumo { margin: 12px 0; font-size: 13px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
@@ -20,9 +20,9 @@
 <body>
   <div class="topo">
     {{#if logo}}<img src="{{{logo}}}" alt="" />{{/if}}
-    <p><strong>REPÚBLICA DE ANGOLA</strong></p>
-    <p><strong>MINISTÉRIO DA EDUCAÇÃO</strong></p>
-    <p>{{escola}}</p>
+    <p><strong>{{HEADER_CONTENT.republica}}</strong></p>
+    <p><strong>{{HEADER_CONTENT.ministerio}}</strong></p>
+    <p>{{HEADER_CONTENT.escola}}</p>
   </div>
 
   <h2>{{titulo}}</h2>

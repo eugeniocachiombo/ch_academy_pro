@@ -40,6 +40,7 @@ class StudentPresenceService extends BaseService {
                             user: true,
                         },
                     },
+                    school: true,
                     subject: true,
                     periodstudy: true,
                     schedule: true,

@@ -62,7 +62,7 @@ const singlePresenceHtml = (presence: any, blank: boolean): string => {
 
     return renderTemplate(blank ? "student-presence/blank.html" : "student-presence/single.html", {
         titulo: "Lista de Presenças",
-        escola: presence.school?.name ?? "",
+        escola: presence.school ?? "",
         data: formatDate(presence.date),
         turma: groupName(presence),
         curso: group.course?.name,
@@ -86,7 +86,7 @@ const singlePresenceHtml = (presence: any, blank: boolean): string => {
 const presenceListHtml = (presences: any[]): string =>
     renderTemplate("student-presence/list.html", {
         titulo: "Relatório de Chamadas",
-        escola: presences[0]?.school?.name ?? "",
+        escola: presences[0]?.school ?? "",
         total: presences.length,
         chamadas: presences.map((presence) => ({
             data: formatDate(presence.date),

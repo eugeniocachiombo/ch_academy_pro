@@ -48,13 +48,19 @@ const readLogo = (): string | null =>
 
 const cleanText = (text: string): string => text.replace(/\s+/g, " ").trim();
 
-export const renderTemplate = (templateFile: string, data: Record<string, unknown>): string => {
+export const renderTemplate = (templateFile: string, data: Record<string, unknown>, ctx?: Partial<CrudContext>): string => {
+
     const conteudo = Handlebars.compile(readTemplate(templateFile))(data);
 
     return Handlebars.compile(readTemplate("base.html"))({
         ...data,
         logo: readLogo(),
         conteudo,
+        HEADER_CONTENT: {
+            republica: String(data?.escola?.republic ?? "REPÚBLICA DE ANGOLA").toUpperCase(),
+            ministerio: String(data?.escola?.minister ?? "MINISTÉRIO DA EDUCAÇÃO").toUpperCase(),
+            escola: String(data?.escola?.fullname ?? "").toUpperCase(),
+        },
     });
 };
 
@@ -75,27 +81,34 @@ const inlineRuns = ($: Html, node: Node, bold = false): any[] =>
         });
 
 const headerToPdf = ($: Html, node: Node): Content[] => {
-    const items = node
-        .children()
-        .toArray()
-        .flatMap((element): Content[] => {
-            const child = $(element);
+    const children = node.children().toArray();
 
-            if (child.is("img")) {
-                const source = child.attr("src");
-                return source
-                    ? [{ image: source, width: PDF_STYLE.logoWidth, alignment: "center", margin: [0, 0, 0, 6] }]
-                    : [];
-            }
+    const items = children.flatMap((element, index): Content[] => {
+        const child = $(element);
 
-            return [{ text: inlineRuns($, child), alignment: "center" }];
-        });
+        if (child.is("img")) {
+            const source = child.attr("src");
+            return source
+                ? [{ image: source, width: PDF_STYLE.logoWidth, alignment: "center", margin: [0, 0, 0, 8] }]
+                : [];
+        }
+
+        const isLast = index === children.length - 1;
+
+        return [
+            {
+                text: inlineRuns($, child),
+                alignment: "center",
+                margin: [0, 0, 0, isLast ? 0 : 4],
+            },
+        ];
+    });
 
     const line: Content = {
         canvas: [
             { type: "line", x1: 0, y1: 0, x2: CONTENT_WIDTH, y2: 0, lineWidth: PDF_STYLE.headerLineWidth },
         ],
-        margin: [0, 6, 0, 12],
+        margin: [0, 8, 0, 12],
     };
 
     return [...items, line];
