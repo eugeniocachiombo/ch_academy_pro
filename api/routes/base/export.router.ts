@@ -15,7 +15,7 @@ export interface ExportFile {
 
 export interface ExportDefinition {
     name: string;
-    loadOne: (ctx: CrudContext, id: string) => Promise<ExportFile>;
+    loadOne: (ctx: CrudContext, id: string, query: Request["query"]) => Promise<ExportFile>;
     loadMany: (ctx: CrudContext, query: Request["query"]) => Promise<ExportFile>;
 }
 
@@ -65,7 +65,7 @@ export class ExportRouter {
         }
 
         const id = String(cryptoService.decryptId(String(req.params.id)));
-        return this.definition.loadOne(ctx, id);
+        return this.definition.loadOne(ctx, id, req.query);
     }
 
     private createHandler(format: ExportFormat, withId: boolean) {

@@ -53,14 +53,14 @@ const countStatuses = (presence: any) => {
     };
 };
 
-const singlePresenceHtml = (presence: any): string => {
+const singlePresenceHtml = (presence: any, blank: boolean): string => {
     const group = presence.groupconfig ?? {};
 
     const students = [...(presence.student_presence_lists ?? [])].sort((a, b) =>
         studentName(a).localeCompare(studentName(b), "pt")
     );
 
-    return renderTemplate("student-presence/single.html", {
+    return renderTemplate(blank ? "student-presence/blank.html" : "student-presence/single.html", {
         titulo: "Lista de Presenças",
         escola: presence.school?.name ?? "",
         data: formatDate(presence.date),
@@ -74,10 +74,9 @@ const singlePresenceHtml = (presence: any): string => {
         disciplina: presence.subject?.name,
         professor: teacherName(presence),
         horario: formatSchedule(presence.schedule),
-        alunos: students.map((entry, index) => ({
-            numero: index + 1,
-            nome: studentName(entry),
+        alunos: students.map((entry) => ({
             processo: studentCode(entry),
+            nome: studentName(entry),
             estado: STATUS_LABELS[entry.status] ?? entry.status,
         })),
         resumo: countStatuses(presence),
@@ -101,7 +100,7 @@ const presenceListHtml = (presences: any[]): string =>
 export const studentPresenceExport: ExportDefinition = {
     name: "student-presences",
 
-    loadOne: async (ctx, id) => {
+    loadOne: async (ctx, id, query) => {
         const [presence] = await studentPresenceService.list(ctx, {
             where: { id: Number(id) },
         } as ListOptions);
@@ -110,9 +109,13 @@ export const studentPresenceExport: ExportDefinition = {
             throw new CrudError("NOT_FOUND", "Chamada não encontrada.");
         }
 
+        const blank = query.blank === "true";
+
         return {
-            fileName: `chamada-${presence.id}-${formatDate(presence.date)}`,
-            html: singlePresenceHtml(presence),
+            fileName: blank
+                ? `chamada-${presence.id}-em-branco`
+                : `chamada-${presence.id}-${formatDate(presence.date)}`,
+            html: singlePresenceHtml(presence, blank),
         };
     },
 

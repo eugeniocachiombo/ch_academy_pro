@@ -6,6 +6,7 @@ export type ExportFormat = 'excel' | 'pdf';
 interface DownloadExportOptions {
   id?: number | string;
   filename?: string;
+  params?: Record<string, string>;
 }
 
 const FORMATS: Record<ExportFormat, { extension: string; mimeType: string }> = {
@@ -40,9 +41,10 @@ export async function downloadExport(
   const idSegment =
     options.id !== undefined ? `/${cryptoService.encryptId(String(options.id))}` : '';
 
-  const response = await api.get<Blob>(`${basePath}${idSegment}/${format}`, {
-    responseType: 'blob' as any,
-  });
+    const response = await api.get<Blob>(`${basePath}${idSegment}/${format}`, {
+      responseType: 'blob' as any,
+      params: options.params,
+    });
 
   saveBlob(response, options.filename ?? `exportacao.${extension}`, mimeType);
 }

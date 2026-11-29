@@ -8,9 +8,10 @@ import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 
 type Html = cheerio.CheerioAPI;
 type Node = cheerio.Cheerio<any>;
+type Margin = [number, number, number, number];
 
 const TEMPLATES_DIR = path.resolve(process.cwd(), "templates");
-const LOGO_PATH = path.resolve(process.cwd(), "assets", "insignia_de_anngola.jpg");
+const LOGO_PATH = path.resolve(process.cwd(), "assets", "emblema_angola.png");
 
 const PAGE_MARGIN = 34;
 const CONTENT_WIDTH = 595 - PAGE_MARGIN * 2;
@@ -18,7 +19,7 @@ const CONTENT_WIDTH = 595 - PAGE_MARGIN * 2;
 const PDF_STYLE = {
     fontSize: 10,
     tableFontSize: 9,
-    logoWidth: 60,
+    logoWidth: 30,
     headerLineWidth: 1.5,
     tableHeaderColor: "#f3f4f6",
     headingSizes: { h1: 18, h2: 14, h3: 12 } as Record<string, number>,
@@ -111,11 +112,17 @@ const tableToPdf = ($: Html, node: Node): Content => {
         return row
             .children("th, td")
             .toArray()
-            .map((cell) => ({
-                text: cleanText($(cell).text()),
-                bold: isHeader,
-                fillColor: isHeader ? PDF_STYLE.tableHeaderColor : undefined,
-            }));
+            .map((cell) => {
+                const padding = Number($(cell).attr("data-padding")) || 0;
+                const margin: Margin = [0, padding, 0, padding];
+
+                return {
+                    text: cleanText($(cell).text()),
+                    bold: isHeader,
+                    fillColor: isHeader ? PDF_STYLE.tableHeaderColor : undefined,
+                    margin,
+                };
+            });
     });
 
     const widths = $(trs[0])
@@ -128,7 +135,12 @@ const tableToPdf = ($: Html, node: Node): Content => {
     return {
         margin: [0, 10, 0, 0],
         fontSize: PDF_STYLE.tableFontSize,
-        table: { headerRows: hasHeader ? 1 : 0, widths, body: rows },
+        table: {
+            headerRows: hasHeader ? 1 : 0,
+            dontBreakRows: true,
+            widths,
+            body: rows,
+        },
     };
 };
 

@@ -148,10 +148,14 @@ export const useStudentPresenceStore = defineStore('studentPresence', () => {
     }
   }
 
-  async function exportExcel(id?: number | string, filename?: string): Promise<void> {
+  async function exportExcel(
+    id?: number | string,
+    filename?: string,
+    params?: Record<string, string>
+  ): Promise<void> {
     error.value = null;
     try {
-      await downloadExport(EXPORT_PATH, 'excel', { id, filename });
+      await downloadExport(EXPORT_PATH, 'excel', { id, filename, params });
     } catch (err: any) {
       const parsed: ParsedError = handleError(err, 'Erro ao exportar Excel.');
       error.value = parsed.message;
@@ -159,10 +163,14 @@ export const useStudentPresenceStore = defineStore('studentPresence', () => {
     }
   }
 
-  async function exportPdf(id?: number | string, filename?: string): Promise<void> {
+  async function exportPdf(
+    id?: number | string,
+    filename?: string,
+    params?: Record<string, string>
+  ): Promise<void> {
     error.value = null;
     try {
-      await downloadExport(EXPORT_PATH, 'pdf', { id, filename });
+      await downloadExport(EXPORT_PATH, 'pdf', { id, filename, params });
     } catch (err: any) {
       const parsed: ParsedError = handleError(err, 'Erro ao exportar PDF.');
       error.value = parsed.message;

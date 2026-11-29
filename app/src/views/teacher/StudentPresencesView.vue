@@ -58,6 +58,7 @@ const exportingExcelId = ref<number | null>(null)
 const exportingPdfId = ref<number | null>(null)
 const isExportingListExcel = ref(false)
 const isExportingListPdf = ref(false)
+const exportingBlankId = ref<number | null>(null)
 
 onMounted(async () => {
   try {
@@ -374,6 +375,22 @@ const handleDownloadRecordExcel = async (item: any) => {
     )
   } finally {
     exportingExcelId.value = null
+  }
+}
+
+const handleDownloadBlankSheet = async (item: any) => {
+  if (!item?.id || exportingBlankId.value === item.id) return
+  exportingBlankId.value = Number(item.id)
+  try {
+    await presenceStore.exportPdf(item.id, `chamada-${item.id}-em-branco.pdf`, { blank: 'true' })
+    showNotification('Folha em branco exportada com sucesso.', 'success')
+  } catch (err: any) {
+    showNotification(
+      presenceStore.error || err?.message || 'Erro ao exportar folha em branco.',
+      'error'
+    )
+  } finally {
+    exportingBlankId.value = null
   }
 }
 
@@ -789,6 +806,22 @@ const handleDelete = async () => {
               </div>
 
               <div class="flex items-center gap-1.5 shrink-0">
+                 <button
+                    type="button"
+                    :disabled="exportingBlankId === item.id"
+                    @click="handleDownloadBlankSheet(item)"
+                    title="Folha em branco para preencher à mão"
+                    class="h-8 px-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    <i
+                      :class="[
+                        'fa-solid text-xs',
+                        exportingBlankId === item.id ? 'fa-spinner fa-spin' : 'fa-file-lines',
+                      ]"
+                    ></i>
+                    <span>Folha</span>
+                </button>
+                
                 <button
                   type="button"
                   :disabled="exportingExcelId === item.id"
