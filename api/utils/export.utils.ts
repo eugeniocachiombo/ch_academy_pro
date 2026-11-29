@@ -18,7 +18,7 @@ export interface ExportDocument {
     summary?: string;
 }
 
-const LOGO_PATH = path.resolve(process.cwd(), "assets", "insignia_de_anngola.jpg");
+const LOGO_PATH = path.resolve(process.cwd(), "assets", "emblema_angola.png");
 
 const FONTS = {
     Helvetica: {
