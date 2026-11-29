@@ -41,6 +41,7 @@ class StudentPresenceService extends BaseService {
                         },
                     },
                     subject: true,
+                    periodstudy: true,
                     schedule: true,
                     author: true,
                     student_presence_lists: {
@@ -57,6 +58,13 @@ class StudentPresenceService extends BaseService {
         );
     }
 
+    private normalizePeriodstudyId(value: unknown): number | null | undefined {
+        if (value === undefined) return undefined;
+        if (value === null || value === "") return null;
+        const parsed = Number(value);
+        return Number.isNaN(parsed) ? null : parsed;
+    }
+
     protected override async beforeCreate(data: any, ctx: CrudContext): Promise<any> {
         const payload = { ...(data ?? {}) };
 
@@ -68,6 +76,10 @@ class StudentPresenceService extends BaseService {
             payload.date = normalizeLessonDate(payload.date);
         }
 
+        if (payload.periodstudy_id !== undefined) {
+            payload.periodstudy_id = this.normalizePeriodstudyId(payload.periodstudy_id);
+        }
+
         return payload;
     }
 
@@ -76,6 +88,10 @@ class StudentPresenceService extends BaseService {
 
         if (payload.date !== undefined && payload.date !== null) {
             payload.date = normalizeLessonDate(payload.date);
+        }
+
+        if (payload.periodstudy_id !== undefined) {
+            payload.periodstudy_id = this.normalizePeriodstudyId(payload.periodstudy_id);
         }
 
         return payload;
@@ -93,6 +109,10 @@ class StudentPresenceService extends BaseService {
         validated = await this.beforeCreate(validated, ctx);
 
         const preparedData: any = this.prepareData(m, ctx, validated, true);
+        if (preparedData.periodstudy_id !== undefined) {
+            preparedData.periodstudy_id = this.normalizePeriodstudyId(preparedData.periodstudy_id);
+        }
+
         const { start, end } = getLessonDayBounds(preparedData.date);
         preparedData.date = start;
 
@@ -105,6 +125,9 @@ class StudentPresenceService extends BaseService {
                     teacher_id: Number(preparedData.teacher_id),
                     groupconfig_id: Number(preparedData.groupconfig_id),
                     subject_id: Number(preparedData.subject_id),
+                    ...(preparedData.periodstudy_id !== undefined
+                        ? { periodstudy_id: preparedData.periodstudy_id }
+                        : {}),
                     ...(preparedData.schedule_id != null
                         ? { schedule_id: Number(preparedData.schedule_id) }
                         : {}),

@@ -6,6 +6,7 @@ import {
   type StudentPresence,
   type StudentPresencePayload,
 } from '@/stores/student-presence.store'
+import { usePeriodstudyStore } from '@/stores/periodstudy.store'
 import { showNotification } from '@/services/general_service'
 import StudentPresencesFormView from './StudentPresencesFormView.vue'
 import ConfirmDeleteModal from '@/components/shared/ConfirmDeleteModal.vue'
@@ -30,6 +31,7 @@ const dayFilterOptions = WEEK_DAYS.map((day) => ({
 }))
 
 const presenceStore = useStudentPresenceStore()
+const periodstudyStore = usePeriodstudyStore()
 const authStore = useAuthStore()
 
 const p = (name: string) => authStore.getPermition(name)
@@ -37,6 +39,7 @@ const p = (name: string) => authStore.getPermition(name)
 const searchQuery = ref('')
 const selectedGroupconfigFilter = ref<number | null>(null)
 const selectedSubjectFilter = ref<number | null>(null)
+const selectedPeriodstudyFilter = ref<number | null>(null)
 const selectedDayFilter = ref<DayOfWeek | null>(null)
 const selectedDateFilter = ref('')
 const expandedCards = ref<Record<number, boolean>>({})
@@ -56,7 +59,10 @@ const exportingPdfId = ref<number | null>(null)
 
 onMounted(async () => {
   try {
-    await presenceStore.list()
+    await Promise.all([
+      presenceStore.list(),
+      periodstudyStore.list().catch(() => []),
+    ])
   } catch {}
 })
 
@@ -110,6 +116,17 @@ const getItemDayOfWeek = (item: any): DayOfWeek | null => {
 
 const formatPeriodLabel = (period: any) => (period?.name ? String(period.name).trim() : '')
 
+const getPeriodstudyName = (item: any): string => {
+  if (item?.periodstudy?.name) return String(item.periodstudy.name).trim()
+  if (item?.periodstudy_id != null) {
+    const found = (periodstudyStore.periodstudies || []).find(
+      (ps) => Number(ps.id) === Number(item.periodstudy_id)
+    )
+    if (found?.name) return String(found.name).trim()
+  }
+  return ''
+}
+
 const formatScheduleLabel = (schedule: any) => {
   if (!schedule) return ''
   const normalizedDay = normalizeDayOfWeek(schedule.day_of_week)
@@ -129,6 +146,7 @@ const getGroupconfigDetails = (item: any) => {
   const courseName = gc.course?.name || gc.course_name || ''
   const className = gc.class?.name || gc.class_name || ''
   const periodText = formatPeriodLabel(gc.period)
+  const periodstudyName = getPeriodstudyName(item)
   const roomName = gc.room?.name || gc.room_name || ''
   const yearName = gc.year?.name || gc.year_name || ''
   const scheduleText = formatScheduleLabel(item?.schedule)
@@ -141,6 +159,7 @@ const getGroupconfigDetails = (item: any) => {
     courseName,
     className,
     periodText,
+    periodstudyName,
     roomName,
     yearName,
     scheduleText,
@@ -155,6 +174,7 @@ const getGroupconfigDetails = (item: any) => {
     courseName,
     className,
     periodText,
+    periodstudyName,
     roomName,
     yearName,
     scheduleText,
@@ -187,11 +207,29 @@ const subjectFilterOptions = computed(() => {
   return Array.from(map, ([value, label]) => ({ value, label }))
 })
 
+const periodstudyFilterOptions = computed(() => {
+  const map = new Map<number, string>()
+  for (const ps of periodstudyStore.periodstudies || []) {
+    if (ps?.id != null && ps?.name) {
+      map.set(Number(ps.id), ps.isCurrent ? `${ps.name} (Actual)` : ps.name)
+    }
+  }
+  for (const item of presenceStore.presences as any[]) {
+    const psId = item?.periodstudy_id ?? item?.periodstudy?.id
+    const psName = item?.periodstudy?.name
+    if (psId != null && psName && !map.has(Number(psId))) {
+      map.set(Number(psId), psName)
+    }
+  }
+  return Array.from(map, ([value, label]) => ({ value, label }))
+})
+
 const hasActiveFilters = computed(
   () =>
     !!searchQuery.value.trim() ||
     selectedGroupconfigFilter.value !== null ||
     selectedSubjectFilter.value !== null ||
+    selectedPeriodstudyFilter.value !== null ||
     selectedDayFilter.value !== null ||
     !!selectedDateFilter.value
 )
@@ -200,6 +238,7 @@ const clearFilters = () => {
   searchQuery.value = ''
   selectedGroupconfigFilter.value = null
   selectedSubjectFilter.value = null
+  selectedPeriodstudyFilter.value = null
   selectedDayFilter.value = null
   selectedDateFilter.value = ''
 }
@@ -220,6 +259,13 @@ const filteredPresences = computed(() => {
       Number(item.subject_id) !== Number(selectedSubjectFilter.value)
     ) {
       return false
+    }
+
+    if (selectedPeriodstudyFilter.value !== null) {
+      const itemPsId = item.periodstudy_id ?? item.periodstudy?.id
+      if (Number(itemPsId) !== Number(selectedPeriodstudyFilter.value)) {
+        return false
+      }
     }
 
     if (selectedDayFilter.value !== null) {
@@ -348,6 +394,7 @@ const handleDownloadRecordPdf = async (item: any) => {
 
 const openCreateModal = () => {
   if (!p('student-presences.create')) return
+  const currentPeriodstudy = (periodstudyStore.periodstudies || []).find((ps) => ps?.isCurrent)
   isEditing.value = false
   selectedPresence.value = null
   formData.value = {
@@ -355,6 +402,7 @@ const openCreateModal = () => {
     groupconfig_id: null,
     teacher_id: null,
     subject_id: null,
+    periodstudy_id: currentPeriodstudy ? Number(currentPeriodstudy.id) : null,
     schedule_id: null,
     school_id: null,
   }
@@ -371,6 +419,7 @@ const openEditModal = (presence: any) => {
     groupconfig_id: presence.groupconfig_id,
     teacher_id: presence.teacher_id,
     subject_id: presence.subject_id,
+    periodstudy_id: presence.periodstudy_id ?? presence.periodstudy?.id ?? null,
     schedule_id: presence.schedule_id ?? presence.schedule?.id ?? null,
     school_id: presence.school_id ?? null,
   }
@@ -531,7 +580,7 @@ const handleDelete = async () => {
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="Pesquisar turma, classe, curso, horário, disciplina ou professor..."
+            placeholder="Pesquisar turma, classe, curso, trimestre, horário, disciplina ou professor..."
             class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-11 pr-4 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
           />
         </div>
@@ -564,17 +613,30 @@ const handleDelete = async () => {
 
         <div class="md:col-span-2">
           <Select
-            v-model="selectedDayFilter"
-            :options="dayFilterOptions"
+            v-model="selectedPeriodstudyFilter"
+            :options="periodstudyFilterOptions"
             optionLabel="label"
             optionValue="value"
-            placeholder="Todos os dias"
+            placeholder="Todos os trimestres"
+            filter
             showClear
             class="w-full rounded-xl text-sm"
           />
         </div>
 
-        <div class="md:col-span-3 flex items-center gap-2">
+        <div class="md:col-span-1">
+          <Select
+            v-model="selectedDayFilter"
+            :options="dayFilterOptions"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Dia"
+            showClear
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
+
+        <div class="md:col-span-2 flex items-center gap-2">
           <input
             v-model="selectedDateFilter"
             type="date"
@@ -629,88 +691,95 @@ const handleDelete = async () => {
         class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xl hover:border-indigo-500/40 transition-all flex flex-col gap-4"
       >
         <div class="flex items-start justify-between gap-3">
-          <div class="space-y-1.5 min-w-0">
-            <div class="flex items-center flex-wrap gap-2">
-              <span
-                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-              >
-                <i class="fa-regular fa-calendar text-[10px]"></i>
-                {{ formatDate(item.date) }}
-              </span>
-              <span
-                v-if="getGroupconfigDetails(item).dayLabel"
-                class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
-              >
-                {{ getGroupconfigDetails(item).dayLabel }}
-              </span>
-              <span
-                v-if="getGroupconfigDetails(item).yearName"
-                class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-              >
-                {{ getGroupconfigDetails(item).yearName }}
-              </span>
-            </div>
+         <div class="space-y-2.5 w-full">
+  <div class="flex items-center justify-between gap-2 flex-wrap">
+    <div class="flex items-center flex-wrap gap-1.5">
+      <span
+        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+      >
+        <i class="fa-regular fa-calendar text-[10px]"></i>
+        {{ formatDate(item.date) }}
+      </span>
+      <span
+        v-if="getGroupconfigDetails(item).dayLabel"
+        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
+      >
+        {{ getGroupconfigDetails(item).dayLabel }}
+      </span>
+      <span
+        v-if="getGroupconfigDetails(item).periodstudyName"
+        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-violet-500/10 text-violet-700 dark:text-violet-300"
+      >
+        {{ getGroupconfigDetails(item).periodstudyName }}
+      </span>
+      <span
+        v-if="getGroupconfigDetails(item).yearName"
+        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+      >
+        {{ getGroupconfigDetails(item).yearName }}
+      </span>
+    </div>
 
-            <h2 class="text-base font-bold text-slate-900 dark:text-white truncate pt-0.5">
-              {{ item.subject?.name || 'Sem disciplina' }}
-            </h2>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button
+        type="button"
+        :disabled="exportingExcelId === item.id"
+        @click="handleDownloadRecordExcel(item)"
+        title="Exportar Excel desta chamada"
+        class="h-8 px-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
+      >
+        <i
+          :class="[
+            'fa-solid text-xs',
+            exportingExcelId === item.id ? 'fa-spinner fa-spin' : 'fa-file-excel',
+          ]"
+        ></i>
+        <span>XLS</span>
+      </button>
+      <button
+        type="button"
+        :disabled="exportingPdfId === item.id"
+        @click="handleDownloadRecordPdf(item)"
+        title="Exportar PDF desta chamada"
+        class="h-8 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50 cursor-pointer"
+      >
+        <i
+          :class="[
+            'fa-solid text-xs',
+            exportingPdfId === item.id ? 'fa-spinner fa-spin' : 'fa-file-pdf',
+          ]"
+        ></i>
+        <span>PDF</span>
+      </button>
+      <button
+        v-if="p('student-presences.update')"
+        @click="openEditModal(item)"
+        title="Gerir chamada"
+        class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer"
+      >
+        <i class="fa-solid fa-pen-to-square text-xs"></i>
+      </button>
+      <button
+        v-if="p('student-presences.delete')"
+        @click="confirmDeletePresence(item)"
+        title="Eliminar chamada"
+        class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50 cursor-pointer"
+      >
+        <i class="fa-solid fa-trash text-xs"></i>
+      </button>
+    </div>
+  </div>
 
-            <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
-              <i class="fa-solid fa-chalkboard-user text-[11px] text-slate-400"></i>
-              <span class="truncate">{{ formatTeacherName(item) }}</span>
-            </p>
-          </div>
+  <h2 class="text-base font-bold text-slate-900 dark:text-white leading-snug">
+    {{ item.subject?.name || 'Sem disciplina' }}
+  </h2>
 
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              :disabled="exportingExcelId === item.id"
-              @click="handleDownloadRecordExcel(item)"
-              title="Exportar Excel desta chamada"
-              class="h-8 px-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
-            >
-              <i
-                :class="[
-                  'fa-solid text-xs',
-                  exportingExcelId === item.id ? 'fa-spinner fa-spin' : 'fa-file-excel',
-                ]"
-              ></i>
-              <span>XLS</span>
-            </button>
-            <button
-              type="button"
-              :disabled="exportingPdfId === item.id"
-              @click="handleDownloadRecordPdf(item)"
-              title="Exportar PDF desta chamada"
-              class="h-8 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50 cursor-pointer"
-            >
-              <i
-                :class="[
-                  'fa-solid text-xs',
-                  exportingPdfId === item.id ? 'fa-spinner fa-spin' : 'fa-file-pdf',
-                ]"
-              ></i>
-              <span>PDF</span>
-            </button>
-            <button
-              v-if="p('student-presences.update')"
-              @click="openEditModal(item)"
-              title="Gerir chamada"
-              class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer"
-            >
-              <i class="fa-solid fa-pen-to-square text-xs"></i>
-            </button>
-            <button
-              v-if="p('student-presences.delete')"
-              @click="confirmDeletePresence(item)"
-              title="Eliminar chamada"
-              class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50 cursor-pointer"
-            >
-              <i class="fa-solid fa-trash text-xs"></i>
-            </button>
-          </div>
+  <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
+    <i class="fa-solid fa-chalkboard-user text-[11px] text-slate-400 shrink-0"></i>
+    <span>{{ formatTeacherName(item) }}</span>
+  </p>
+</div>
         </div>
-
         <div
           class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 space-y-1 text-xs"
         >
@@ -730,6 +799,12 @@ const handleDelete = async () => {
             <span class="text-slate-500 dark:text-slate-400 shrink-0">Classe:</span>
             <span class="font-semibold text-slate-900 dark:text-white text-right truncate">
               {{ getGroupconfigDetails(item).className || '—' }}
+            </span>
+          </div>
+          <div class="flex items-baseline justify-between gap-2">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0">Trimestre:</span>
+            <span class="font-semibold text-slate-900 dark:text-white text-right truncate">
+              {{ getGroupconfigDetails(item).periodstudyName || '—' }}
             </span>
           </div>
           <div class="flex items-baseline justify-between gap-2">

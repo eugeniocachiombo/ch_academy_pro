@@ -11,6 +11,7 @@ export interface StudentPresence {
   groupconfig_id: number;
   teacher_id: number;
   subject_id: number;
+  periodstudy_id?: number | null;
   schedule_id?: number | null;
   school_id?: number | null;
   groupconfig?: {
@@ -37,6 +38,12 @@ export interface StudentPresence {
     name: string;
     code?: string;
   };
+  periodstudy?: {
+    id: number;
+    name: string;
+    editable?: boolean | null;
+    isCurrent?: boolean;
+  } | null;
   schedule?: {
     id: number;
     day_of_week?: string;
@@ -53,6 +60,7 @@ export interface StudentPresencePayload {
   groupconfig_id: number | null;
   teacher_id: number | null;
   subject_id: number | null;
+  periodstudy_id?: number | null;
   schedule_id?: number | null;
   school_id?: number | null;
 }

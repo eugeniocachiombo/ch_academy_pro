@@ -12,6 +12,7 @@ import {
 } from '@/stores/student-presence-list.store'
 import { useClassSubjectStore } from '@/stores/class-subject.store'
 import { useTeacherocupationStore } from '@/stores/teacherocupation.store'
+import { usePeriodstudyStore } from '@/stores/periodstudy.store'
 import { api } from '@/services/api'
 import { showNotification } from '@/services/general_service'
 
@@ -43,12 +44,19 @@ const presenceStore = useStudentPresenceStore()
 const presenceListStore = useStudentPresenceListStore()
 const classSubjectStore = useClassSubjectStore()
 const teacherocupationStore = useTeacherocupationStore()
+const periodstudyStore = usePeriodstudyStore()
+
+const defaultPeriodstudyId = (): number | null => {
+  const current = (periodstudyStore.periodstudies || []).find((p) => p?.isCurrent)
+  return current ? Number(current.id) : null
+}
 
 const emptyForm = (): StudentPresencePayload & { id?: number } => ({
   date: new Date().toISOString().slice(0, 10),
   groupconfig_id: null,
   teacher_id: null,
   subject_id: null,
+  periodstudy_id: defaultPeriodstudyId(),
   schedule_id: null,
   school_id: null,
 })
@@ -137,6 +145,15 @@ const teacherOccupations = computed(() =>
   )
 )
 
+const periodstudyOptions = computed<SelectOption[]>(() =>
+  (periodstudyStore.periodstudies || [])
+    .filter((p) => p != null)
+    .map((p) => ({
+      label: p.isCurrent ? `${p.name} (Actual)` : p.name,
+      value: Number(p.id),
+    }))
+)
+
 const teacherOptions = computed<SelectOption[]>(() =>
   teachers.value.map((t) => {
     const name = t.user?.name || `Professor #${t.id}`
@@ -215,6 +232,7 @@ const duplicatePresence = computed<StudentPresence | null>(() => {
   const dateKey = normalizeDateKey(form.value.date)
   const gcId = form.value.groupconfig_id ? Number(form.value.groupconfig_id) : null
   const subjId = form.value.subject_id ? Number(form.value.subject_id) : null
+  const psId = form.value.periodstudy_id != null ? Number(form.value.periodstudy_id) : null
   const schId = form.value.schedule_id != null ? Number(form.value.schedule_id) : null
 
   if (!dateKey || !gcId || !subjId) return null
@@ -230,6 +248,11 @@ const duplicatePresence = computed<StudentPresence | null>(() => {
         Number(item.subject_id) === subjId
 
       if (!sameLesson) return false
+
+      const itemPsId = item.periodstudy_id != null ? Number(item.periodstudy_id) : null
+      if (psId != null && itemPsId != null && psId !== itemPsId) {
+        return false
+      }
 
       const itemSchId = item.schedule_id != null ? Number(item.schedule_id) : null
       if (schId != null && itemSchId != null) {
@@ -267,6 +290,7 @@ const ensureStoresLoaded = async () => {
   if (!presenceStore.presences.length) tasks.push(presenceStore.list().catch(() => []))
   if (!classSubjectStore.classSubjects.length) tasks.push(classSubjectStore.list().catch(() => []))
   if (!teacherocupationStore.teacherocupations.length) tasks.push(teacherocupationStore.list().catch(() => []))
+  if (!periodstudyStore.periodstudies.length) tasks.push(periodstudyStore.list().catch(() => []))
   if (!schedules.value.length) tasks.push(api.get<any[]>('/schedules').then((r) => (schedules.value = r || [])).catch(() => []))
   if (tasks.length) await Promise.all(tasks)
 }
@@ -279,6 +303,7 @@ const loadInitialData = async () => {
     api.get<any[]>('/schedules').catch(() => []),
     classSubjectStore.list().catch(() => []),
     teacherocupationStore.list().catch(() => []),
+    periodstudyStore.list().catch(() => []),
   ])
   groupconfigs.value = gcRes || []
   teachers.value = tRes || []
@@ -358,6 +383,9 @@ watch(
     fieldErrors.value = {}
     generalMessage.value = ''
     await ensureStoresLoaded()
+    if (!props.isEditing && form.value.periodstudy_id == null) {
+      form.value.periodstudy_id = defaultPeriodstudyId()
+    }
     syncSelections(!props.isEditing)
     await buildStudentRows(form.value.groupconfig_id)
   },
@@ -422,6 +450,7 @@ const handleSubmit = async () => {
       groupconfig_id: form.value.groupconfig_id,
       teacher_id: form.value.teacher_id,
       subject_id: form.value.subject_id,
+      periodstudy_id: form.value.periodstudy_id ?? null,
       schedule_id: form.value.schedule_id ?? null,
       school_id: form.value.school_id,
     }
@@ -610,6 +639,24 @@ const handleSubmit = async () => {
               />
               <span v-if="hasError('subject_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">
                 {{ getFieldError('subject_id') }}
+              </span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Trimestre</label>
+              <Select
+                v-model="form.periodstudy_id"
+                :options="periodstudyOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Seleccione o trimestre"
+                filter
+                showClear
+                @change="clearFieldError('periodstudy_id')"
+                :class="['w-full rounded-xl text-sm', hasError('periodstudy_id') ? 'border-red-500' : '']"
+              />
+              <span v-if="hasError('periodstudy_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">
+                {{ getFieldError('periodstudy_id') }}
               </span>
             </div>
 
