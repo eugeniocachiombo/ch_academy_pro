@@ -76,13 +76,26 @@ const originalGroupconfigId = computed(() =>
     : null
 )
 
-const groupconfigs = computed(() =>
-  (groupconfigStore.groupconfigs || []).map((g: any) => ({
-    ...g,
-    available: availableOf(g),
-    blocked: availableOf(g) <= 0 && Number(g.id) !== originalGroupconfigId.value,
-  }))
-)
+const groupconfigs = computed(() => {
+  const selectedYearId = form.value.year_id
+  if (selectedYearId === null || selectedYearId === undefined || String(selectedYearId) === '') {
+    return []
+  }
+
+  const targetYearId = Number(selectedYearId)
+  const list = Array.isArray(groupconfigStore.groupconfigs) ? groupconfigStore.groupconfigs : []
+
+  return list
+    .filter((g: any) => {
+      const gcYearId = g.year_id ?? g.year?.id
+      return gcYearId !== null && gcYearId !== undefined && Number(gcYearId) === targetYearId
+    })
+    .map((g: any) => ({
+      ...g,
+      available: availableOf(g),
+      blocked: availableOf(g) <= 0 && Number(g.id) !== originalGroupconfigId.value,
+    }))
+})
 
 const selectedGroupconfig = computed(() =>
   groupconfigs.value.find((g: any) => Number(g.id) === Number(form.value.groupconfig_id)) || null
@@ -107,6 +120,27 @@ const triggerMissingActiveYearNotice = () => {
   notifiedMissingActiveYear.value = true
 }
 
+const onYearChange = () => {
+  clearFieldError('year_id')
+  clearFieldError('groupconfig_id')
+
+  const validIds = new Set(groupconfigs.value.map((g: any) => Number(g.id)))
+  if (form.value.groupconfig_id && !validIds.has(Number(form.value.groupconfig_id))) {
+    form.value.groupconfig_id = null
+  }
+}
+
+watch(
+  () => form.value.year_id,
+  () => {
+    if (!form.value.groupconfig_id) return
+    const validIds = new Set(groupconfigs.value.map((g: any) => Number(g.id)))
+    if (!validIds.has(Number(form.value.groupconfig_id))) {
+      form.value.groupconfig_id = null
+    }
+  }
+)
+
 watch(
   () => props.isOpen,
   async (isOpen) => {
@@ -126,6 +160,7 @@ watch(
 
     if (!props.isEditing && !props.initialData?.student_id) {
       form.value.year_id = activeYear.value?.id ?? null
+      form.value.groupconfig_id = null
       form.value.date = new Date().toISOString().split('T')[0]
       form.value.status = RegisterStatus.ACTIVE
       form.value.registnum = null
@@ -147,7 +182,10 @@ watch(
   () => props.initialData,
   (newData) => {
     form.value = newData
-      ? { ...newData }
+      ? {
+          ...newData,
+          date: newData.date ? String(newData.date).split('T')[0] : new Date().toISOString().split('T')[0],
+        }
       : {
           registnum: null,
           student_id: null,
@@ -248,8 +286,44 @@ const handleSubmit = async () => {
           </div>
         </div>
 
+        <!-- 1. Ano Lectivo e Data da Matrícula -->
+        <div class="flex flex-col sm:flex-row gap-4">
+          <div class="flex-1">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Ano Lectivo</label>
+            <Select
+              v-model="form.year_id"
+              :options="years"
+              optionLabel="name"
+              optionValue="id"
+              :disabled="isMissingActiveYear"
+              filter
+              showClear
+              placeholder="Selecione o ano..."
+              @change="onYearChange"
+              class="w-full"
+              :class="{ 'p-invalid': hasError('year_id') }"
+            >
+              <template #option="slotProps">
+                {{ slotProps.option.name }} {{ slotProps.option.isCurrent ? '(Activo)' : '' }}
+              </template>
+            </Select>
+            <span v-if="hasError('year_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('year_id') }}</span>
+          </div>
+
+          <div class="flex-1">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Data da Matrícula</label>
+            <input
+              v-model="form.date"
+              type="date"
+              :disabled="isMissingActiveYear"
+              class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-60"
+            />
+          </div>
+        </div>
+
+        <!-- 2. Aluno -->
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Estudante</label>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Aluno</label>
           <Select
             v-model="form.student_id"
             :options="students"
@@ -258,7 +332,7 @@ const handleSubmit = async () => {
             filter
             :showClear="!initialData?.student_id"
             :disabled="!!initialData?.student_id || isMissingActiveYear"
-            placeholder="Selecione o estudante..."
+            placeholder="Selecione o aluno..."
             @change="clearFieldError('student_id')"
             class="w-full"
             :class="{ 'p-invalid': hasError('student_id'), 'opacity-70 cursor-not-allowed': !!initialData?.student_id || isMissingActiveYear }"
@@ -272,24 +346,32 @@ const handleSubmit = async () => {
                 {{ students.find(s => s.id === slotProps.value)?.user?.person?.lastname }}
                 ({{ students.find(s => s.id === slotProps.value)?.processnum }})
               </span>
-              <span v-else class="text-slate-400">Selecione o estudante...</span>
+              <span v-else class="text-slate-400">Selecione o aluno...</span>
             </template>
           </Select>
           <span v-if="hasError('student_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('student_id') }}</span>
         </div>
 
+        <!-- 3. Turma Configurada -->
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Configuração da Turma</label>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Turma Configurada</label>
           <Select
             v-model="form.groupconfig_id"
             :options="groupconfigs"
             optionLabel="name"
             optionValue="id"
             optionDisabled="blocked"
-            :disabled="isMissingActiveYear"
+            :disabled="!form.year_id || isMissingActiveYear"
             filter
             showClear
-            placeholder="Selecione a turma configurada..."
+            :placeholder="
+              !form.year_id
+                ? 'Selecione o ano lectivo primeiro...'
+                : groupconfigs.length === 0
+                  ? 'Sem turmas configuradas neste ano lectivo'
+                  : 'Selecione a turma configurada...'
+            "
+            emptyMessage="Nenhuma turma configurada para este ano lectivo"
             @change="clearFieldError('groupconfig_id')"
             class="w-full"
             :class="{ 'p-invalid': hasError('groupconfig_id') || isGroupFull }"
@@ -340,40 +422,7 @@ const handleSubmit = async () => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Ano Lectivo</label>
-            <Select
-              v-model="form.year_id"
-              :options="years"
-              optionLabel="name"
-              optionValue="id"
-              :disabled="isMissingActiveYear"
-              filter
-              showClear
-              placeholder="Selecione o ano..."
-              @change="clearFieldError('year_id')"
-              class="w-full"
-              :class="{ 'p-invalid': hasError('year_id') }"
-            >
-              <template #option="slotProps">
-                {{ slotProps.option.name }} {{ slotProps.option.isCurrent ? '(Activo)' : '' }}
-              </template>
-            </Select>
-            <span v-if="hasError('year_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('year_id') }}</span>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Data da Matrícula</label>
-            <input
-              v-model="form.date"
-              type="date"
-              :disabled="isMissingActiveYear"
-              class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500 disabled:opacity-60"
-            />
-          </div>
-        </div>
-
+        <!-- 4. Estado -->
         <div>
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Estado</label>
           <Select
