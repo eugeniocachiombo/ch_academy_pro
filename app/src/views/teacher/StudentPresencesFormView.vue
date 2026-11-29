@@ -132,22 +132,30 @@ const selectedClassId = computed<number | null>(() => {
 })
 
 const selectedYearId = computed<number | null>(() => {
-  const id = selectedGroupconfig.value?.year_id ?? selectedGroupconfig.value?.year?.id
+  const gc = selectedGroupconfig.value
+  const id = gc?.year_id ?? gc?.year?.id ?? gc?.school_year_id ?? gc?.school_year?.id
   return id != null ? Number(id) : null
 })
+
+const matchesSelectedYear = (item: any): boolean => {
+  if (!item || selectedYearId.value == null) return true
+  const itemYearId = item.year_id ?? item.year?.id ?? item.school_year_id ?? item.school_year?.id
+  if (itemYearId == null) return true
+  return Number(itemYearId) === selectedYearId.value
+}
 
 const teacherOccupations = computed(() =>
   (teacherocupationStore.teacherocupations || []).filter(
     (to: any) =>
       to &&
       Number(to.teacher_id) === Number(form.value.teacher_id) &&
-      (selectedYearId.value == null || to.year_id == null || Number(to.year_id) === selectedYearId.value)
+      matchesSelectedYear(to)
   )
 )
 
 const periodstudyOptions = computed<SelectOption[]>(() =>
   (periodstudyStore.periodstudies || [])
-    .filter((p) => p != null)
+    .filter((p) => p != null && matchesSelectedYear(p))
     .map((p) => ({
       label: p.isCurrent ? `${p.name} (Actual)` : p.name,
       value: Number(p.id),
@@ -192,7 +200,7 @@ const scheduleOptions = computed<SelectOption[]>(() => {
       Number(sch.teacher_id) === Number(form.value.teacher_id) &&
       Number(sch.groupconfig_id) === Number(form.value.groupconfig_id) &&
       normalizeDayOfWeek(sch.day_of_week) === activeDayOfWeek.value &&
-      (selectedYearId.value == null || sch.year_id == null || Number(sch.year_id) === selectedYearId.value)
+      matchesSelectedYear(sch)
   )
 
   const options = list.map(formatScheduleOption)
@@ -200,7 +208,7 @@ const scheduleOptions = computed<SelectOption[]>(() => {
   if (props.isEditing && form.value.schedule_id != null) {
     const currentId = Number(form.value.schedule_id)
     if (!options.some((o) => Number(o.value) === currentId)) {
-      const currentSch = schedules.value.find((s: any) => Number(s.id) === currentId)
+      const currentSch = schedules.value.find((s: any) => Number(s.id) === currentId && matchesSelectedYear(s))
       if (currentSch) options.unshift(formatScheduleOption(currentSch))
     }
   }
@@ -240,6 +248,7 @@ const duplicatePresence = computed<StudentPresence | null>(() => {
   return (
     (presenceStore.presences || []).find((item: any) => {
       if (!item) return false
+      if (!matchesSelectedYear(item)) return false
       if (props.isEditing && form.value.id && Number(item.id) === Number(form.value.id)) return false
 
       const sameLesson =
@@ -320,12 +329,19 @@ const buildStudentRows = async (groupconfigId: number | null) => {
   }
   loadingStudents.value = true
   try {
-    const existingList = props.existingPresence?.student_presence_lists || []
-    let registers = groupconfigs.value.find((g) => Number(g.id) === Number(groupconfigId))?.registers || []
+    const existingList =
+      props.existingPresence && matchesSelectedYear(props.existingPresence)
+        ? props.existingPresence.student_presence_lists || []
+        : []
+
+    let registers =
+      groupconfigs.value.find((g) => Number(g.id) === Number(groupconfigId))?.registers || []
     if (!registers.length) {
       const allRegs = await api.get<any[]>('/registers').catch(() => [])
       registers = (allRegs || []).filter((r: any) => Number(r.groupconfig_id) === Number(groupconfigId))
     }
+
+    registers = registers.filter((r: any) => matchesSelectedYear(r))
 
     const source = registers.length
       ? registers.map((r: any) => ({ student_id: r.student_id, student: r.student, status: undefined }))
@@ -349,7 +365,7 @@ const buildStudentRows = async (groupconfigId: number | null) => {
 
 const applyScheduleSubject = (scheduleId: number | null) => {
   if (!scheduleId) return
-  const sch = schedules.value.find((s: any) => Number(s.id) === Number(scheduleId))
+  const sch = schedules.value.find((s: any) => Number(s.id) === Number(scheduleId) && matchesSelectedYear(s))
   if (sch?.subject_id != null) {
     clearFieldError('subject_id')
     form.value.subject_id = Number(sch.subject_id)
@@ -357,6 +373,11 @@ const applyScheduleSubject = (scheduleId: number | null) => {
 }
 
 const syncSelections = (autoPickSingleSchedule = false) => {
+  const validPeriods = new Set(periodstudyOptions.value.map((o) => Number(o.value)))
+  if (form.value.periodstudy_id != null && !validPeriods.has(Number(form.value.periodstudy_id))) {
+    form.value.periodstudy_id = null
+  }
+
   const opts = scheduleOptions.value
   const validSchedules = new Set(opts.map((o) => Number(o.value)))
 
