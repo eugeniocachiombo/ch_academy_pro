@@ -1,45 +1,15 @@
-import { Router, Request, Response } from "express";
-import { errorReport } from "../utils/error-handler.js";
-import studentPresenceService from "../services/student-presence.service.js";
-import {
-  buildPresenceExcel,
-  buildPresenceHtml,
-} from "../src/reports/student-presence.report.js";
+import { Router } from "express";
+import { ExportRouter, type ExportDefinition } from "./base/export.router.js";
+import { studentPresenceExport } from "../exports/student-presence.export.js";
+
+const exportDefinitions: ExportDefinition[] = [
+    studentPresenceExport,
+];
 
 const exportRoutes = Router();
 
-function getCtx(req: Request) {
-  const r = req as any;
-  return {
-    schoolId: r.schoolId ?? req.headers["x-school-id"],
-    userId: r.userId ?? r.user?.id,
-    isSuperAdmin: Boolean(r.isSuperAdmin ?? r.user?.isSuperAdmin),
-  };
+for (const definition of exportDefinitions) {
+    exportRoutes.use(new ExportRouter(definition).router);
 }
-
-
-exportRoutes.get("/exports/student-presences/:id/excel", async (req: Request, res: Response) => {
-  try {
-    const presence = await studentPresenceService.find(getCtx(req), String(req.params.id));
-    const buffer = buildPresenceExcel(presence);
-    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="chamada-${req.params.id}.xlsx"`);
-    return res.send(buffer);
-  } catch (error) {
-    return errorReport(res, error);
-  }
-});
-
-
-exportRoutes.get("/exports/student-presences/:id/pdf", async (req: Request, res: Response) => {
-  try {
-    const presence = await studentPresenceService.find(getCtx(req), String(req.params.id));
-    const html = buildPresenceHtml(presence);
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    return res.send(html);
-  } catch (error) {
-    return errorReport(res, error);
-  }
-});
 
 export { exportRoutes };

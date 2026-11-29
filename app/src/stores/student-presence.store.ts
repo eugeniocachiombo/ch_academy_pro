@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { api } from '@/services/api';
 import cryptoService from '@/services/crypto.service';
 import { handleError, type ParsedError } from '@/helpers/handle-error';
+import { downloadExport } from '@/helpers/download-export';
 import type { StudentPresenceList } from './student-presence-list.store';
 
 export interface StudentPresence {
@@ -65,24 +66,7 @@ export interface StudentPresencePayload {
   school_id?: number | null;
 }
 
-function downloadBlob(data: unknown, filename: string, mimeType: string): void {
-  const blob =
-    data instanceof Blob
-      ? data
-      : new Blob(
-          [data instanceof ArrayBuffer || ArrayBuffer.isView(data) ? data : String(data ?? '')],
-          { type: mimeType }
-        );
-
-  const url = window.URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  window.URL.revokeObjectURL(url);
-}
+const EXPORT_PATH = '/exports/student-presences';
 
 export const useStudentPresenceStore = defineStore('studentPresence', () => {
   const presences = ref<StudentPresence[]>([]);
@@ -164,41 +148,23 @@ export const useStudentPresenceStore = defineStore('studentPresence', () => {
     }
   }
 
-  async function exportExcel(
-    presenceId: number | string,
-    filename = 'chamada-presenca.xlsx'
-  ): Promise<void> {
+  async function exportExcel(id?: number | string, filename?: string): Promise<void> {
     error.value = null;
     try {
-      const encryptedId = cryptoService.encryptId(String(presenceId));
-      const response = await api.get<Blob>(`/exports/student-presences/${encryptedId}/excel`, {
-        responseType: 'blob' as any,
-      });
-      downloadBlob(
-        response,
-        filename,
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      );
+      await downloadExport(EXPORT_PATH, 'excel', { id, filename });
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao exportar Excel da chamada.');
+      const parsed: ParsedError = handleError(err, 'Erro ao exportar Excel.');
       error.value = parsed.message;
       throw parsed;
     }
   }
 
-  async function exportPdf(
-    presenceId: number | string,
-    filename = 'chamada-presenca.pdf'
-  ): Promise<void> {
+  async function exportPdf(id?: number | string, filename?: string): Promise<void> {
     error.value = null;
     try {
-      const encryptedId = cryptoService.encryptId(String(presenceId));
-      const response = await api.get<Blob>(`/exports/student-presences/${encryptedId}/pdf`, {
-        responseType: 'blob' as any,
-      });
-      downloadBlob(response, filename, 'application/pdf');
+      await downloadExport(EXPORT_PATH, 'pdf', { id, filename });
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao exportar PDF da chamada.');
+      const parsed: ParsedError = handleError(err, 'Erro ao exportar PDF.');
       error.value = parsed.message;
       throw parsed;
     }

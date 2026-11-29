@@ -56,6 +56,8 @@ const isDeleting = ref(false)
 
 const exportingExcelId = ref<number | null>(null)
 const exportingPdfId = ref<number | null>(null)
+const isExportingListExcel = ref(false)
+const isExportingListPdf = ref(false)
 
 onMounted(async () => {
   try {
@@ -392,6 +394,38 @@ const handleDownloadRecordPdf = async (item: any) => {
   }
 }
 
+const handleDownloadListExcel = async () => {
+  if (isExportingListExcel.value) return
+  isExportingListExcel.value = true
+  try {
+    await presenceStore.exportExcel(undefined, 'chamadas-presenca.xlsx')
+    showNotification('Excel das chamadas exportado com sucesso.', 'success')
+  } catch (err: any) {
+    showNotification(
+      presenceStore.error || err?.message || 'Erro ao exportar Excel das chamadas.',
+      'error'
+    )
+  } finally {
+    isExportingListExcel.value = false
+  }
+}
+
+const handleDownloadListPdf = async () => {
+  if (isExportingListPdf.value) return
+  isExportingListPdf.value = true
+  try {
+    await presenceStore.exportPdf(undefined, 'chamadas-presenca.pdf')
+    showNotification('PDF das chamadas exportado com sucesso.', 'success')
+  } catch (err: any) {
+    showNotification(
+      presenceStore.error || err?.message || 'Erro ao exportar PDF das chamadas.',
+      'error'
+    )
+  } finally {
+    isExportingListPdf.value = false
+  }
+}
+
 const openCreateModal = () => {
   if (!p('student-presences.create')) return
   const currentPeriodstudy = (periodstudyStore.periodstudies || []).find((ps) => ps?.isCurrent)
@@ -491,14 +525,48 @@ const handleDelete = async () => {
         </p>
       </div>
 
-      <button
-        v-if="p('student-presences.create')"
-        @click="openCreateModal"
-        class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-xl shadow-indigo-600/25 transition-all active:scale-95 cursor-pointer"
-      >
-        <i class="fa-solid fa-plus-circle text-sm"></i>
-        <span>Nova Chamada</span>
-      </button>
+      <div class="flex items-center flex-wrap gap-2">
+        <button
+          type="button"
+          :disabled="isExportingListExcel"
+          @click="handleDownloadListExcel"
+          title="Exportar todas as chamadas em Excel"
+          class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 text-sm font-semibold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
+        >
+          <i
+            :class="[
+              'fa-solid text-sm',
+              isExportingListExcel ? 'fa-spinner fa-spin' : 'fa-file-excel',
+            ]"
+          ></i>
+          <span>Excel</span>
+        </button>
+
+        <button
+          type="button"
+          :disabled="isExportingListPdf"
+          @click="handleDownloadListPdf"
+          title="Exportar todas as chamadas em PDF"
+          class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-sm font-semibold transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50 cursor-pointer"
+        >
+          <i
+            :class="[
+              'fa-solid text-sm',
+              isExportingListPdf ? 'fa-spinner fa-spin' : 'fa-file-pdf',
+            ]"
+          ></i>
+          <span>PDF</span>
+        </button>
+
+        <button
+          v-if="p('student-presences.create')"
+          @click="openCreateModal"
+          class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-xl shadow-indigo-600/25 transition-all active:scale-95 cursor-pointer"
+        >
+          <i class="fa-solid fa-plus-circle text-sm"></i>
+          <span>Nova Chamada</span>
+        </button>
+      </div>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -691,95 +759,98 @@ const handleDelete = async () => {
         class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-xl hover:border-indigo-500/40 transition-all flex flex-col gap-4"
       >
         <div class="flex items-start justify-between gap-3">
-         <div class="space-y-2.5 w-full">
-  <div class="flex items-center justify-between gap-2 flex-wrap">
-    <div class="flex items-center flex-wrap gap-1.5">
-      <span
-        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
-      >
-        <i class="fa-regular fa-calendar text-[10px]"></i>
-        {{ formatDate(item.date) }}
-      </span>
-      <span
-        v-if="getGroupconfigDetails(item).dayLabel"
-        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
-      >
-        {{ getGroupconfigDetails(item).dayLabel }}
-      </span>
-      <span
-        v-if="getGroupconfigDetails(item).periodstudyName"
-        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-violet-500/10 text-violet-700 dark:text-violet-300"
-      >
-        {{ getGroupconfigDetails(item).periodstudyName }}
-      </span>
-      <span
-        v-if="getGroupconfigDetails(item).yearName"
-        class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-      >
-        {{ getGroupconfigDetails(item).yearName }}
-      </span>
-    </div>
+          <div class="space-y-2.5 w-full">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center flex-wrap gap-1.5">
+                <span
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                >
+                  <i class="fa-regular fa-calendar text-[10px]"></i>
+                  {{ formatDate(item.date) }}
+                </span>
+                <span
+                  v-if="getGroupconfigDetails(item).dayLabel"
+                  class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300"
+                >
+                  {{ getGroupconfigDetails(item).dayLabel }}
+                </span>
+                <span
+                  v-if="getGroupconfigDetails(item).periodstudyName"
+                  class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                >
+                  {{ getGroupconfigDetails(item).periodstudyName }}
+                </span>
+                <span
+                  v-if="getGroupconfigDetails(item).yearName"
+                  class="px-2.5 py-1 rounded-xl text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                >
+                  {{ getGroupconfigDetails(item).yearName }}
+                </span>
+              </div>
 
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button
-        type="button"
-        :disabled="exportingExcelId === item.id"
-        @click="handleDownloadRecordExcel(item)"
-        title="Exportar Excel desta chamada"
-        class="h-8 px-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
-      >
-        <i
-          :class="[
-            'fa-solid text-xs',
-            exportingExcelId === item.id ? 'fa-spinner fa-spin' : 'fa-file-excel',
-          ]"
-        ></i>
-        <span>XLS</span>
-      </button>
-      <button
-        type="button"
-        :disabled="exportingPdfId === item.id"
-        @click="handleDownloadRecordPdf(item)"
-        title="Exportar PDF desta chamada"
-        class="h-8 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50 cursor-pointer"
-      >
-        <i
-          :class="[
-            'fa-solid text-xs',
-            exportingPdfId === item.id ? 'fa-spinner fa-spin' : 'fa-file-pdf',
-          ]"
-        ></i>
-        <span>PDF</span>
-      </button>
-      <button
-        v-if="p('student-presences.update')"
-        @click="openEditModal(item)"
-        title="Gerir chamada"
-        class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer"
-      >
-        <i class="fa-solid fa-pen-to-square text-xs"></i>
-      </button>
-      <button
-        v-if="p('student-presences.delete')"
-        @click="confirmDeletePresence(item)"
-        title="Eliminar chamada"
-        class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50 cursor-pointer"
-      >
-        <i class="fa-solid fa-trash text-xs"></i>
-      </button>
-    </div>
-  </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  :disabled="exportingExcelId === item.id"
+                  @click="handleDownloadRecordExcel(item)"
+                  title="Exportar Excel desta chamada"
+                  class="h-8 px-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-emerald-100 dark:hover:bg-emerald-900/50 disabled:opacity-50 cursor-pointer"
+                >
+                  <i
+                    :class="[
+                      'fa-solid text-xs',
+                      exportingExcelId === item.id ? 'fa-spinner fa-spin' : 'fa-file-excel',
+                    ]"
+                  ></i>
+                  <span>XLS</span>
+                </button>
+                <button
+                  type="button"
+                  :disabled="exportingPdfId === item.id"
+                  @click="handleDownloadRecordPdf(item)"
+                  title="Exportar PDF desta chamada"
+                  class="h-8 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center gap-1 text-[11px] font-bold transition-colors hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50 cursor-pointer"
+                >
+                  <i
+                    :class="[
+                      'fa-solid text-xs',
+                      exportingPdfId === item.id ? 'fa-spinner fa-spin' : 'fa-file-pdf',
+                    ]"
+                  ></i>
+                  <span>PDF</span>
+                </button>
+                <button
+                  v-if="p('student-presences.update')"
+                  @click="openEditModal(item)"
+                  title="Gerir chamada"
+                  class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50 cursor-pointer"
+                >
+                  <i class="fa-solid fa-pen-to-square text-xs"></i>
+                </button>
+                <button
+                  v-if="p('student-presences.delete')"
+                  @click="confirmDeletePresence(item)"
+                  title="Eliminar chamada"
+                  class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50 cursor-pointer"
+                >
+                  <i class="fa-solid fa-trash text-xs"></i>
+                </button>
+              </div>
+            </div>
 
-  <h2 class="text-base font-bold text-slate-900 dark:text-white leading-snug">
-    {{ item.subject?.name || 'Sem disciplina' }}
-  </h2>
+            <h2 class="text-base font-bold text-slate-900 dark:text-white leading-snug">
+              {{ item.subject?.name || 'Sem disciplina' }}
+            </h2>
 
-  <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug">
-    <i class="fa-solid fa-chalkboard-user text-[11px] text-slate-400 shrink-0"></i>
-    <span>{{ formatTeacherName(item) }}</span>
-  </p>
-</div>
+            <p
+              class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 leading-snug"
+            >
+              <i class="fa-solid fa-chalkboard-user text-[11px] text-slate-400 shrink-0"></i>
+              <span>{{ formatTeacherName(item) }}</span>
+            </p>
+          </div>
         </div>
+
         <div
           class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 space-y-1 text-xs"
         >
