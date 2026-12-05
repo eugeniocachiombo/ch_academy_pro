@@ -17,7 +17,7 @@ const modules = [
     { key: "periodtests", label: "Periódo de Provas" },
     { key: "testtypes", label: "Tipos de Provas" },
     { key: "tests", label: "Provas" },
-    
+    { key: "pautas", label: "Pautas" },
     
     { key: "courses", label: "Cursos" },
     { key: "subjects", label: "Disciplinas" },

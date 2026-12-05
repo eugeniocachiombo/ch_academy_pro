@@ -8,15 +8,21 @@ export const testRoutes: RouteRecordRaw[] = [
     meta: { permission: 'tests.manage' }
   },
   {
-    path: '/academico/periodos-de-prova',
+    path: '/provas/periodos-de-prova',
     name: 'periodtests',
     component: () => import('@/views/test/PeriodtestsView.vue'),
     meta: { permission: 'periodtests.manage' }
   },
   {
-    path: '/academico/tipos-de-prova',
+    path: '/provas/tipos-de-prova',
     name: 'testtypes',
     component: () => import('@/views/test/TesttypesView.vue'),
     meta: { permission: 'testtypes.manage' }
+  },
+  {
+    path: '/provas/pautas',
+    name: 'pautas',
+    component: () => import('@/views/test/PautasView.vue'),
+    meta: { permission: 'pautas.manage' }
   },
 ]
