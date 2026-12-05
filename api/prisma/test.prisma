@@ -1,23 +1,30 @@
 model Test {
-  id             Int     @id @default(autoincrement())
+  id             Int       @id @default(autoincrement())
   name           String
-  school_id      Int
-  register_id    Int
+  date           DateTime? @default(now())
+  max_value      Decimal?
+  groupconfig_id Int
   subject_id     Int
   testtype_id    Int
   periodstudy_id Int
   year_id        Int
-  value          Decimal
+  school_id      Int?
+  created_by     Int?
 
-  school      School      @relation(fields: [school_id], references: [id])
-  register    Register    @relation(fields: [register_id], references: [id])
-  subject     Subject     @relation(fields: [subject_id], references: [id])
+  groupconfig Groupconfig @relation(fields: [groupconfig_id], references: [id], onDelete: Cascade)
+  subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
   testtype    Testtype    @relation(fields: [testtype_id], references: [id])
   periodstudy Periodstudy @relation(fields: [periodstudy_id], references: [id])
   year        Year        @relation(fields: [year_id], references: [id])
+  school      School?     @relation(fields: [school_id], references: [id])
+  author      User?       @relation(fields: [created_by], references: [id])
 
   createdAt DateTime? @default(now())
   updatedAt DateTime? @updatedAt
 
-  @@unique([name, school_id, register_id, subject_id, periodstudy_id, testtype_id, year_id])
+  test_lists TestList[]
+  register   Register?  @relation(fields: [registerId], references: [id])
+  registerId Int?
+
+  @@unique([name, school_id, groupconfig_id, subject_id, periodstudy_id, testtype_id, year_id])
 }

@@ -55,4 +55,5 @@ model School {
   employeePositions    EmployeePosition[]
   studentPresences     StudentPresence[]
   studentPresenceLists StudentPresenceList[]
+  testLists            TestList[]
 }

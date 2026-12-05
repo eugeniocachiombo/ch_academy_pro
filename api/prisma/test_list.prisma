@@ -1,0 +1,16 @@
+model TestList {
+  id         Int     @id @default(autoincrement())
+  test_id    Int
+  student_id Int
+  score      Decimal
+  school_id  Int?
+
+  test    Test    @relation(fields: [test_id], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  school  School? @relation(fields: [school_id], references: [id])
+
+  createdAt DateTime? @default(now())
+  updatedAt DateTime? @updatedAt
+
+  @@unique([test_id, student_id])
+}

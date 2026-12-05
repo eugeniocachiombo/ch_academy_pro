@@ -25,6 +25,7 @@ model Groupconfig {
   teacherocupations Teacherocupation[]
   schedules         Schedule[]
   studentPresences  StudentPresence[]
+  tests             Test[]
 
   @@unique([year_id, course_id, class_id, period_id, room_id])
 }

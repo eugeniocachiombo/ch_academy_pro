@@ -25,4 +25,5 @@ model User {
   parent                    Parent?
   teacher                   Teacher?
   student_presences_created StudentPresence[] @relation("StudentPresenceAuthor")
+  tests                     Test[]
 }

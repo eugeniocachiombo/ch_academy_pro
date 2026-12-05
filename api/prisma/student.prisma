@@ -22,4 +22,5 @@ model Student {
   school_id            Int?
   school               School?               @relation(fields: [school_id], references: [id])
   studentPresenceLists StudentPresenceList[]
+  testLists            TestList[]
 }
