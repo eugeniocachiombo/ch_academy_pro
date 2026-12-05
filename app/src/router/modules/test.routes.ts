@@ -2,6 +2,12 @@ import type { RouteRecordRaw } from 'vue-router'
 
 export const testRoutes: RouteRecordRaw[] = [
   {
+    path: '/provas/lancamento',
+    name: 'tests',
+    component: () => import('@/views/test/TestsView.vue'),
+    meta: { permission: 'tests.manage' }
+  },
+  {
     path: '/academico/periodos-de-prova',
     name: 'periodtests',
     component: () => import('@/views/test/PeriodtestsView.vue'),

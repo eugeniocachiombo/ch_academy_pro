@@ -81,8 +81,9 @@ const menuItems = computed(() => [
     label: 'Provas',
     icon: 'fa-file-lines',
     children: [
-     // { id: 'periodtests', label: 'Períodos de Prova', icon: 'fa-calendar-check', permition: p('periodtests.manage') },
+      { id: 'tests', label: 'Provas', icon: 'fa-file-pen', permition: p('tests.manage') },
       { id: 'testtypes', label: 'Tipos de Prova', icon: 'fa-file-signature', permition: p('testtypes.manage') },
+     // { id: 'periodtests', label: 'Períodos de Prova', icon: 'fa-calendar-check', permition: p('periodtests.manage') },
     ],
   },
   {
