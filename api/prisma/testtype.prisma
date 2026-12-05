@@ -1,10 +1,10 @@
 model Testtype {
-  id        Int     @id @default(autoincrement())
+  id        Int    @id @default(autoincrement())
   code      String
   name      String
   school_id Int?
 
-  school      School?     @relation(fields: [school_id], references: [id])
+  school      School?      @relation(fields: [school_id], references: [id])
   periodtests Periodtest[]
   tests       Test[]
 

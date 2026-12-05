@@ -11,6 +11,7 @@ model Periodstudy {
   updatedAt        DateTime?         @updatedAt
   periodtests      Periodtest[]
   studentPresences StudentPresence[]
+  tests            Test[]
 
   @@unique([name, school_id])
 }

@@ -15,7 +15,6 @@ model Periodtest {
 
   createdAt DateTime? @default(now())
   updatedAt DateTime? @updatedAt
-  tests     Test[]
 
   @@unique([name, school_id, year_id])
 }
