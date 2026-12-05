@@ -14,6 +14,7 @@ import { reportsRoutes } from './modules/reports.routes'
 import { settingsRoutes } from './modules/settings.routes'
 import { institutionsRoutes } from './modules/institutions.routes'
 import { rhRoutes } from './modules/rh.routes'
+import { testRoutes } from './modules/test.routes'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -41,6 +42,7 @@ const routes: RouteRecordRaw[] = [
   ...settingsRoutes,
   ...institutionsRoutes,
   ...rhRoutes,
+  ...testRoutes,
   { path: '/:pathMatch(.*)*', redirect: { name: 'dashboard' } },
 ]
 
