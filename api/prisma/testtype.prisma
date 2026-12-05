@@ -1,14 +1,16 @@
 model Testtype {
-  id   Int    @id @default(autoincrement())
-  name String
-
+  id        Int     @id @default(autoincrement())
+  code      String
+  name      String
   school_id Int?
-  school    School? @relation(fields: [school_id], references: [id])
 
-  createdAt   DateTime?    @default(now())
-  updatedAt   DateTime?    @updatedAt
+  school      School?     @relation(fields: [school_id], references: [id])
   periodtests Periodtest[]
   tests       Test[]
 
+  createdAt DateTime? @default(now())
+  updatedAt DateTime? @updatedAt
+
   @@unique([name, school_id])
+  @@unique([code, school_id])
 }

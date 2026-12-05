@@ -6,6 +6,7 @@ import { handleError, type ParsedError } from '@/helpers/handle-error';
 
 export interface Testtype {
   id: number;
+  code: string;
   name: string;
   school_id: number | null;
   createdAt?: string;
@@ -13,6 +14,7 @@ export interface Testtype {
 }
 
 export interface TesttypePayload {
+  code: string;
   name: string;
   school_id: number | null;
 }

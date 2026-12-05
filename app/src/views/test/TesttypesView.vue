@@ -36,7 +36,8 @@ const totalCount = computed(() => testtypeStore.testtypes.filter((item: any) => 
 const filteredTesttypes = computed(() => {
   return testtypeStore.testtypes.filter((item: any) => {
     if (!item) return false
-    return !searchQuery.value || item.name?.toLowerCase().includes(searchQuery.value.toLowerCase())
+    const q = searchQuery.value.toLowerCase()
+    return !q || item.name?.toLowerCase().includes(q) || item.code?.toLowerCase().includes(q)
   })
 })
 
@@ -44,7 +45,7 @@ const openCreateModal = () => {
   if (!p('testtypes.create')) return
   isEditing.value = false
   selectedTesttype.value = null
-  formData.value = { name: '', school_id: null }
+  formData.value = { code: '', name: '', school_id: null }
   isModalOpen.value = true
 }
 
@@ -54,6 +55,7 @@ const openEditModal = (testtype: Testtype) => {
   selectedTesttype.value = testtype
   formData.value = {
     id: testtype.id,
+    code: testtype.code,
     name: testtype.name,
     school_id: testtype.school_id
   }
@@ -148,7 +150,7 @@ const handleDelete = async () => {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="Pesquisar por tipo de prova..."
+          placeholder="Pesquisar por código ou tipo de prova..."
           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
         />
       </div>
@@ -169,12 +171,17 @@ const handleDelete = async () => {
             <p class="text-xs">Nenhum registo encontrado.</p>
           </div>
         </template>
-        <Column field="id" header="ID" sortable style="width: 15%">
+        <Column field="id" header="ID" sortable style="width: 10%">
           <template #body="slotProps">
             <span class="font-mono text-xs text-slate-500">#{{ slotProps.data.id }}</span>
           </template>
         </Column>
-        <Column field="name" header="Tipo de Prova" sortable style="width: 65%">
+        <Column field="code" header="Código" sortable style="width: 15%">
+          <template #body="slotProps">
+            <span class="font-mono text-xs font-semibold text-indigo-600 dark:text-indigo-400">{{ slotProps.data.code }}</span>
+          </template>
+        </Column>
+        <Column field="name" header="Tipo de Prova" sortable style="width: 55%">
           <template #body="slotProps">
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">

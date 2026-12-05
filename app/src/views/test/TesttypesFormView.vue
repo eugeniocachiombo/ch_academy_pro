@@ -17,6 +17,7 @@ const emit = defineEmits<{
 
 const testtypeStore = useTesttypeStore()
 const form = ref<TesttypePayload & { id?: number }>({
+  code: '',
   name: '',
   school_id: null
 })
@@ -40,9 +41,12 @@ watch(
   ([_isOpen, newData]) => {
     const data = newData as (TesttypePayload & { id?: number }) | null | undefined
     if (data) {
-      form.value = { ...data }
+      form.value = {
+        ...data,
+        code: data.code ?? ''
+      }
     } else {
-      form.value = { name: '', school_id: null }
+      form.value = { code: '', name: '', school_id: null }
     }
     fieldErrors.value = {}
     generalMessage.value = ''
@@ -57,6 +61,7 @@ const handleSubmit = async () => {
 
   try {
     const payload: TesttypePayload = {
+      code: form.value.code,
       name: form.value.name,
       school_id: form.value.school_id
     }
@@ -97,6 +102,18 @@ const handleSubmit = async () => {
       </div>
 
       <form @submit.prevent="handleSubmit" class="p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Código</label>
+          <input
+            v-model="form.code"
+            @input="clearFieldError('code')"
+            type="text"
+            placeholder="Ex: PP1"
+            :class="['w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none transition-all', hasError('code') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500']"
+          />
+          <span v-if="hasError('code')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('code') }}</span>
+        </div>
+
         <div>
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nome do Tipo de Prova</label>
           <input
