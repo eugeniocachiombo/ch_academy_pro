@@ -299,7 +299,7 @@ const getAvailableSlots = (row: Groupconfig) => {
           :options="yearStore.years"
           optionLabel="name"
           optionValue="id"
-          placeholder="Ano Letivo"
+          placeholder="Ano Lectivo"
           showClear
           filter
           class="w-full text-xs"

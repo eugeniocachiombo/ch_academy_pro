@@ -57,7 +57,7 @@ const menuItems = computed(() => [
     icon: 'fa-book-open',
     children: [
       { id: 'periodstudies', label: 'Trimestres', icon: 'fa-calendar-check', permition: p('periodstudies.manage') },
-      { id: 'years', label: 'Ano Letivo', icon: 'fa-calendar-days', permition: p('years.manage') },
+      { id: 'years', label: 'Ano Lectivo', icon: 'fa-calendar-days', permition: p('years.manage') },
       { id: 'groupconfigs', label: 'Configurar Turmas', icon: 'fa-sliders', permition: p('groupconfigs.manage') },
       { id: 'schedules', label: 'Horários', icon: 'fa-calendar-week', permition: p('schedules.manage') },
       { id: 'classes', label: 'Classes', icon: 'fa-layer-group', permition: p('classes.manage') },

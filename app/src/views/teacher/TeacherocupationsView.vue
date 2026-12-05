@@ -243,7 +243,7 @@ const saveChanges = async () => {
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
       <div>
         <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">Atribuição de Disciplinas a Professores</h1>
-        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Configure as disciplinas lecionadas por cada professor por ano letivo e turma.</p>
+        <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">Configure as disciplinas lecionadas por cada professor por ano lectivo e turma.</p>
       </div>
       <button
         v-if="currentKey && (p('teacherocupations.update') || p('teacherocupations.manage'))"
@@ -280,13 +280,13 @@ const saveChanges = async () => {
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ano Letivo</label>
+        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Ano Lectivo</label>
         <Select
           v-model="selectedYearId"
           :options="yearStore.years"
           optionLabel="name"
           optionValue="id"
-          placeholder="Selecione o ano letivo"
+          placeholder="Selecione o ano lectivo"
           filter
           showClear
           class="w-full text-xs"

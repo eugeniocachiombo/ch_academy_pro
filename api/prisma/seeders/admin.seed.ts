@@ -21,7 +21,7 @@ const modules = [
     { key: "subjects", label: "Disciplinas" },
     { key: "classes", label: "Classes" },
     { key: "rooms", label: "Salas" },
-    { key: "years", label: "Ano Letivo" },
+    { key: "years", label: "Ano Lectivo" },
     { key: "users", label: "Utilizadores" },
     { key: "roles", label: "Funções/Perfis" },
     { key: "permitions", label: "Permissões do Sistema" },

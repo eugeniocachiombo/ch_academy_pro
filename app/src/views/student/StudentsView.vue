@@ -290,7 +290,7 @@ const hasActiveRegistration = (studentId: number): boolean => {
 
 const openRegisterModal = (student: Student) => {
   if (hasActiveRegistration(student.id)) {
-    showNotification('Este estudante já possui uma matrícula activa para o ano letivo atual.', 'error')
+    showNotification('Este estudante já possui uma matrícula activa para o ano lectivo atual.', 'error')
     return
   }
 
@@ -321,7 +321,7 @@ const handleRegisterSaved = async () => {
 const updateRegistrationStatus = async (studentId: number, newStatus: string, successMessage: string) => {
   const activeReg = getActiveRegistration(studentId)
   if (!activeReg) {
-    showNotification('Nenhuma matrícula ativa encontrada para este aluno no ano letivo atual.', 'error')
+    showNotification('Nenhuma matrícula ativa encontrada para este aluno no ano lectivo atual.', 'error')
     return
   }
 

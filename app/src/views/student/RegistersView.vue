@@ -371,7 +371,7 @@ const handleDelete = async () => {
           :options="yearStore.years"
           optionLabel="name"
           optionValue="id"
-          placeholder="Ano Letivo"
+          placeholder="Ano Lectivo"
           showClear
           filter
           class="w-full text-xs"

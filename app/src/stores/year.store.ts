@@ -40,7 +40,7 @@ export const useYearStore = defineStore('year', () => {
       years.value = response;
       return response;
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao carregar anos letivos.');
+      const parsed: ParsedError = handleError(err, 'Erro ao carregar anos lectivos.');
       error.value = parsed.message;
       throw parsed;
     } finally {
@@ -56,7 +56,7 @@ export const useYearStore = defineStore('year', () => {
       years.value.push(response);
       return response;
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao criar o ano letivo.');
+      const parsed: ParsedError = handleError(err, 'Erro ao criar o ano lectivo.');
       error.value = parsed.message;
       throw parsed;
     } finally {
@@ -76,7 +76,7 @@ export const useYearStore = defineStore('year', () => {
       }
       return response;
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao atualizar o ano letivo.');
+      const parsed: ParsedError = handleError(err, 'Erro ao atualizar o ano lectivo.');
       error.value = parsed.message;
       throw parsed;
     } finally {
@@ -92,7 +92,7 @@ export const useYearStore = defineStore('year', () => {
       await api.delete(`/years/${encryptedId}`);
       years.value = years.value.filter(y => y.id !== id);
     } catch (err: any) {
-      const parsed: ParsedError = handleError(err, 'Erro ao remover o ano letivo.');
+      const parsed: ParsedError = handleError(err, 'Erro ao remover o ano lectivo.');
       error.value = parsed.message;
       throw parsed;
     } finally {

@@ -36,7 +36,7 @@ class GroupconfigRepository extends BaseRepository {
             addError(i, "group_id", `A turma já se encontra ocupada neste horário (conflito com a linha #${j + 1}).`);
             rowHasError = true;
             if (!firstMessage) {
-              firstMessage = `Linha #${i + 1}: a turma já está associada à linha #${j + 1} neste período e ano letivo.`;
+              firstMessage = `Linha #${i + 1}: a turma já está associada à linha #${j + 1} neste período e ano lectivo.`;
             }
           }
 
@@ -44,7 +44,7 @@ class GroupconfigRepository extends BaseRepository {
             addError(i, "room_id", `A sala já se encontra ocupada neste horário (conflito com a linha #${j + 1}).`);
             rowHasError = true;
             if (!firstMessage) {
-              firstMessage = `Linha #${i + 1}: a sala já está associada à linha #${j + 1} neste período e ano letivo.`;
+              firstMessage = `Linha #${i + 1}: a sala já está associada à linha #${j + 1} neste período e ano lectivo.`;
             }
           }
         }

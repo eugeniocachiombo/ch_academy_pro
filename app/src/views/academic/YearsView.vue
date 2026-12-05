@@ -84,7 +84,7 @@ const closeModal = () => {
 const handleSaved = async () => {
   await yearStore.list()
   closeModal()
-  showNotification('Ano letivo guardado com sucesso.', 'success')
+  showNotification('Ano lectivo guardado com sucesso.', 'success')
 }
 
 const confirmDeleteYear = (year: Year) => {
@@ -113,9 +113,9 @@ const handleDelete = async () => {
     yearToDeleteId.value = null
     yearToDeleteName.value = ''
 
-    showNotification('Ano letivo eliminado com sucesso.', 'success')
+    showNotification('Ano lectivo eliminado com sucesso.', 'success')
   } catch (err: any) {
-    const errorMsg = yearStore.error || err.message || 'Erro ao eliminar ano letivo.'
+    const errorMsg = yearStore.error || err.message || 'Erro ao eliminar ano lectivo.'
     showNotification(errorMsg, 'error')
   } finally {
     isDeleting.value = false
@@ -128,10 +128,10 @@ const handleDelete = async () => {
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
       <div>
         <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-          Anos Letivos
+          Anos Lectivos
         </h1>
         <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Gira os anos letivos da instituição.
+          Gira os anos lectivos da instituição.
         </p>
       </div>
       <button
@@ -140,14 +140,14 @@ const handleDelete = async () => {
         class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold shadow-xl shadow-indigo-600/25 transition-all active:scale-95"
       >
         <i class="fa-solid fa-plus-circle text-sm"></i>
-        <span>Novo Ano Letivo</span>
+        <span>Novo Ano Lectivo</span>
       </button>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
       <div class="p-5 rounded-2xl border bg-indigo-600/10 border-indigo-500/50 shadow-lg">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Anos Letivos</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Anos Lectivos</span>
           <div class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
             <i class="fa-solid fa-calendar text-sm"></i>
           </div>
@@ -162,7 +162,7 @@ const handleDelete = async () => {
         <input
           v-model="searchQuery"
           type="text"
-          placeholder="Pesquisar por ano letivo..."
+          placeholder="Pesquisar por ano lectivo..."
           class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-11 pr-4 py-3 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
         />
       </div>
@@ -188,7 +188,7 @@ const handleDelete = async () => {
             <span class="font-mono text-xs text-slate-500">#{{ slotProps.data.id }}</span>
           </template>
         </Column>
-        <Column field="name" header="Ano Letivo" sortable style="width: 25%">
+        <Column field="name" header="Ano Lectivo" sortable style="width: 25%">
           <template #body="slotProps">
             <div class="flex items-center gap-2.5">
               <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 flex items-center justify-center shrink-0">
@@ -260,8 +260,8 @@ const handleDelete = async () => {
 
     <ConfirmDeleteModal
       :is-open="isDeleteModalOpen"
-      title="Eliminar Ano Letivo"
-      :message="`Tem certeza de que deseja eliminar permanentemente o ano letivo <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${yearToDeleteName}&quot;</span>? Esta acção não pode ser desfeita.`"
+      title="Eliminar Ano Lectivo"
+      :message="`Tem certeza de que deseja eliminar permanentemente o ano lectivo <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${yearToDeleteName}&quot;</span>? Esta acção não pode ser desfeita.`"
       :is-deleting="isDeleting"
       @close="closeDeleteModal"
       @confirm="handleDelete"

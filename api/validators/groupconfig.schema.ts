@@ -24,7 +24,7 @@ export const groupconfigItemSchema = z.object({
     .min(1, "A turma deve ter pelo menos 1 vaga"),
 
   group_id: requiredId("A turma"),
-  year_id: requiredId("O ano letivo"),
+  year_id: requiredId("O ano lectivo"),
   course_id: requiredId("O curso"),
   class_id: requiredId("A classe"),
   period_id: requiredId("O turno"),

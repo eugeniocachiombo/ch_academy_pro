@@ -79,7 +79,7 @@ const handleSubmit = async () => {
     emit('saved')
   } catch (err: any) {
     fieldErrors.value = err.fieldErrors || {}
-    generalMessage.value = err.message || 'Ocorreu um erro ao guardar o ano letivo.'
+    generalMessage.value = err.message || 'Ocorreu um erro ao guardar o ano lectivo.'
 
     showNotification(generalMessage.value, 'error')
   } finally {
@@ -97,8 +97,8 @@ const handleSubmit = async () => {
             <i class="fa-solid fa-calendar"></i>
           </div>
           <div>
-            <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ isEditing ? 'Editar Ano Letivo' : 'Novo Ano Letivo' }}</h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Preencha os dados do ano letivo.</p>
+            <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ isEditing ? 'Editar Ano Lectivo' : 'Novo Ano Lectivo' }}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Preencha os dados do ano lectivo.</p>
           </div>
         </div>
         <button @click="$emit('close')" class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/50 text-slate-500 flex items-center justify-center transition-colors">
@@ -108,7 +108,7 @@ const handleSubmit = async () => {
 
       <form @submit.prevent="handleSubmit" class="p-6 space-y-4">
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nome do Ano Letivo</label>
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Nome do Ano Lectivo</label>
           <input
             v-model="form.name"
             @input="clearFieldError('name')"

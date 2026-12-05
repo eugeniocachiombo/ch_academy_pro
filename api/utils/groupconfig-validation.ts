@@ -89,7 +89,7 @@ export async function validateGroupconfigBusinessRules(
       if (groupConflict) {
         fieldErrors.group_id = ["A turma já se encontra ocupada neste horário."];
         messages.push(
-          `A turma (${groupConflict.group?.name || "já seleccionada"}) já está associada a outro espaço/turma neste período e ano letivo ${describe(groupConflict)}.`
+          `A turma (${groupConflict.group?.name || "já seleccionada"}) já está associada a outro espaço/turma neste período e ano lectivo ${describe(groupConflict)}.`
         );
       }
     }
@@ -99,7 +99,7 @@ export async function validateGroupconfigBusinessRules(
       if (roomConflict) {
         fieldErrors.room_id = ["A sala já se encontra ocupada neste horário."];
         messages.push(
-          `A sala (${roomConflict.room?.name || "já seleccionada"}) já está associada a outro espaço/turma neste período e ano letivo ${describe(roomConflict)}.`
+          `A sala (${roomConflict.room?.name || "já seleccionada"}) já está associada a outro espaço/turma neste período e ano lectivo ${describe(roomConflict)}.`
         );
       }
     }

@@ -15,13 +15,13 @@ const setupSteps: SetupStep[] = [
     step: 1,
     module: 'Académico',
     title: 'Turnos e Salas',
-    description: 'Crie os turnos/períodos letivos e cadastre as salas disponíveis.',
+    description: 'Crie os turnos/períodos lectivos e cadastre as salas disponíveis.',
   },
   {
     step: 2,
     module: 'Académico',
-    title: 'Ano Letivo',
-    description: 'Crie o ano letivo e defina-o como ativo/atual no sistema.',
+    title: 'Ano Lectivo',
+    description: 'Crie o ano lectivo e defina-o como ativo/atual no sistema.',
   },
   {
     step: 3,
