@@ -1,6 +1,6 @@
 model Period {
   id          Int     @id @default(autoincrement())
-  name        String  
+  name        String
   description String?
   starthour   String?
   endhour     String?
@@ -12,5 +12,6 @@ model Period {
   updatedAt DateTime? @updatedAt
 
   groupconfigs Groupconfig[]
+
   @@unique([name, school_id])
 }

@@ -1,6 +1,6 @@
 model Service {
   id   Int    @id @default(autoincrement())
-  name String 
+  name String
 
   school_id Int?
   school    School? @relation(fields: [school_id], references: [id])
@@ -8,5 +8,6 @@ model Service {
   createdAt     DateTime?      @default(now())
   updatedAt     DateTime?      @updatedAt
   serviceprices Serviceprice[]
+
   @@unique([name, school_id])
 }
