@@ -14,7 +14,8 @@ const modules = [
     { key: "employees", label: "Funcionários" },
     { key: "student-presences", label: "Presença de Estudantes" },
     { key: "periodstudies", label: "Trimestre" },
-    
+    { key: "periodtests", label: "Periódo de Provas" },
+    { key: "testtypes", label: "Tipos de Provas" },
 
     
     { key: "courses", label: "Cursos" },
