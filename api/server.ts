@@ -37,6 +37,8 @@ import { studentPresenceRoutes } from "./routes/student-presence.routes.js";
 import { studentPresenceListRoutes } from "./routes/student-presence-list.routes.js";
 import { exportRoutes } from './routes/export.routes.js';
 import { periodstudyRoutes } from "./routes/periodstudy.routes.js";
+import { testtypeRoutes } from "./routes/testtype.routes.js";
+import { periodtestRoutes } from "./routes/periodtest.routes.js";
 
 const app = express();
 const port = 1999
@@ -87,6 +89,8 @@ app.use(
   studentPresenceListRoutes,
   periodstudyRoutes,
   exportRoutes,
+  testtypeRoutes,
+  periodtestRoutes,
 );
 
 app.get("/", (req, res) => {
