@@ -433,9 +433,10 @@ export async function seedAcademic(tx: any = prisma) {
     
     
     const testTypes = [
-        { id: 1, name: "Nota da Prova Trimestral", code: "NPT" },
-        { id: 2, name: "Nota da Prova do Professor", code: "NPP" },
-        { id: 3, name: "Média das Avaliações Contínuas", code: "MAC" },
+        { id: 1, name: "Prova de Recuperação", code: "REC" },
+        { id: 2, name: "Nota da Prova Trimestral", code: "NPT" },
+        { id: 3, name: "Nota da Prova do Professor", code: "NPP" },
+        { id: 4, name: "Média das Avaliações Contínuas", code: "MAC" },
     ];
     for (const data of testTypes) {
         await tx.testtype.upsert({
