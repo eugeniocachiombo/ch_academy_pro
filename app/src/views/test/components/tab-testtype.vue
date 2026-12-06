@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import Select from 'primevue/select'
 import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
-import { RULE, pass, type GradingRule, type FinalStatus } from '@/utils/grading.util'
+import { RULE, pass, type GradingRule } from '@/utils/grading.util'
 import type { StudentGradeEntry, SubjectAngolaSummary } from '../Pauta.vue'
 
 interface SubjectItem {
@@ -18,21 +18,46 @@ interface TesttypeItem {
   name: string
 }
 
+interface PeriodItem {
+  id: number
+  name: string
+}
+
 const props = withDefaults(
   defineProps<{
     rows: StudentGradeEntry[]
     subjects: SubjectItem[]
     testtypes: TesttypeItem[]
+    periods?: PeriodItem[]
+    selectedPeriodId?: number | null
     rule?: GradingRule
     loading?: boolean
   }>(),
   {
+    periods: () => [],
+    selectedPeriodId: null,
     rule: () => ({ ...RULE }),
     loading: false
   }
 )
 
 const selectedSubjectId = ref<number | null>(null)
+const localPeriodId = ref<number>(0)
+
+watch(
+  () => props.selectedPeriodId,
+  (v) => {
+    localPeriodId.value = Number(v) || 0
+  },
+  { immediate: true }
+)
+
+const isAll = computed(() => localPeriodId.value === 0)
+
+const periodButtons = computed(() => [
+  { id: 0, name: 'Todos os trimestres' },
+  ...(props.periods || [])
+])
 
 const subjectOptions = computed(() =>
   (props.subjects || []).map((sub) => ({
@@ -41,14 +66,19 @@ const subjectOptions = computed(() =>
   }))
 )
 
+const visiblePeriods = computed(() => (isAll.value ? props.periods || [] : []))
+
 const emptySummary: SubjectAngolaSummary = {
   mac: null,
   npp: null,
-  pp: null,
   npt: null,
   mt: null,
-  mfd: null
+  mfd: null,
+  mts: {},
+  byPeriod: {}
 }
+
+type RowStatus = 'APTO' | 'NÃO APTO' | 'EM CURSO' | 'SEM NOTAS'
 
 interface TesttypeTableRow {
   student_id: number
@@ -59,32 +89,48 @@ interface TesttypeTableRow {
   npt: number | null
   mt: number | null
   mfd: number | null
-  status: 'APTO' | 'NÃO APTO' | FinalStatus
+  mts: Record<number, number | null>
+  status: RowStatus
 }
 
 const tableRows = computed<TesttypeTableRow[]>(() => {
   if (!selectedSubjectId.value) return []
 
   const subId = Number(selectedSubjectId.value)
+  const pid = localPeriodId.value
 
   return (props.rows || []).map((row) => {
     const summary: SubjectAngolaSummary = row.subjectAngola?.[subId] || emptySummary
-    const finalRef = summary.mfd ?? summary.mt
+    const current = !isAll.value ? summary.byPeriod?.[pid] : undefined
 
-    let status: TesttypeTableRow['status'] = 'SEM NOTAS'
-    if (finalRef !== null && finalRef !== undefined) {
-      status = pass(finalRef, props.rule) ? 'APTO' : 'NÃO APTO'
+    const mac = current ? current.mac : null
+    const npp = current ? current.npp : null
+    const npt = current ? current.npt : null
+    const mt = current ? current.mt : null
+
+    let status: RowStatus = 'SEM NOTAS'
+
+    if (isAll.value) {
+      if (summary.mfd !== null && summary.mfd !== undefined) {
+        status = pass(summary.mfd, props.rule) ? 'APTO' : 'NÃO APTO'
+      } else {
+        const hasAny = Object.values(summary.mts || {}).some((v) => v !== null && v !== undefined)
+        status = hasAny ? 'EM CURSO' : 'SEM NOTAS'
+      }
+    } else if (mt !== null && mt !== undefined) {
+      status = pass(mt, props.rule) ? 'APTO' : 'NÃO APTO'
     }
 
     return {
       student_id: row.student_id,
       processnum: row.processnum,
       student_name: row.student_name,
-      mac: summary.mac,
-      npp: summary.npp,
-      npt: summary.npt,
-      mt: summary.mt,
+      mac,
+      npp,
+      npt,
+      mt,
       mfd: summary.mfd,
+      mts: summary.mts || {},
       status
     }
   })
@@ -135,6 +181,25 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
     </div>
 
     <div
+      class="flex flex-wrap rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1 w-fit gap-1"
+    >
+      <button
+        v-for="p in periodButtons"
+        :key="p.id"
+        type="button"
+        @click="localPeriodId = p.id"
+        :class="[
+          'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all',
+          localPeriodId === p.id
+            ? 'bg-indigo-600 text-white shadow'
+            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+        ]"
+      >
+        {{ p.name }}
+      </button>
+    </div>
+
+    <div
       v-if="!selectedSubjectId"
       class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center shadow-xl"
     >
@@ -143,7 +208,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
         Nenhuma disciplina selecionada.
       </p>
       <p class="text-xs text-slate-400 mt-1">
-        Seleccione uma disciplina acima para visualizar as médias MAC, NPP, NPT, MT e MFD.
+        Seleccione uma disciplina acima para visualizar as médias.
       </p>
     </div>
 
@@ -152,6 +217,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
       class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden"
     >
       <DataTable
+        :key="localPeriodId"
         class="custom-datatable"
         :value="tableRows"
         :loading="props.loading"
@@ -182,7 +248,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column field="mac" header="MAC" sortable style="min-width: 95px">
+        <Column v-if="!isAll" field="mac" header="MAC" sortable style="min-width: 95px">
           <template #body="slotProps">
             <span class="font-mono text-xs text-slate-700 dark:text-slate-200">
               {{ slotProps.data.mac ?? '-' }}
@@ -190,7 +256,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column field="npp" header="NPP" sortable style="min-width: 95px">
+        <Column v-if="!isAll" field="npp" header="NPP" sortable style="min-width: 95px">
           <template #body="slotProps">
             <span class="font-mono text-xs text-slate-700 dark:text-slate-200">
               {{ slotProps.data.npp ?? '-' }}
@@ -198,7 +264,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column field="npt" header="NPT" sortable style="min-width: 95px">
+        <Column v-if="!isAll" field="npt" header="NPT" sortable style="min-width: 95px">
           <template #body="slotProps">
             <span class="font-mono text-xs text-slate-700 dark:text-slate-200">
               {{ slotProps.data.npt ?? '-' }}
@@ -206,7 +272,7 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column field="mt" header="MT" sortable style="min-width: 100px">
+        <Column v-if="!isAll" field="mt" header="MT" sortable style="min-width: 100px">
           <template #body="slotProps">
             <span
               v-if="slotProps.data.mt !== null"
@@ -223,7 +289,29 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column field="mfd" header="MFD" sortable style="min-width: 105px">
+        <Column
+          v-for="p in visiblePeriods"
+          :key="p.id"
+          :header="'MT ' + p.name"
+          style="min-width: 110px"
+        >
+          <template #body="slotProps">
+            <span
+              v-if="slotProps.data.mts[p.id] !== null && slotProps.data.mts[p.id] !== undefined"
+              :class="[
+                'font-mono text-xs font-bold px-2 py-0.5 rounded-lg',
+                pass(slotProps.data.mts[p.id], props.rule)
+                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-red-500/10 text-red-600 dark:text-red-400'
+              ]"
+            >
+              {{ slotProps.data.mts[p.id] }}
+            </span>
+            <span v-else class="text-xs text-slate-400">-</span>
+          </template>
+        </Column>
+
+        <Column v-if="isAll" field="mfd" header="MFD" sortable style="min-width: 105px">
           <template #body="slotProps">
             <span
               v-if="slotProps.data.mfd !== null"

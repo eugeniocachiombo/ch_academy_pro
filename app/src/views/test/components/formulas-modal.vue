@@ -59,7 +59,7 @@ defineEmits<{
         >
           <div class="font-bold text-indigo-600 dark:text-indigo-400">Trimestre (MT)</div>
           <p class="font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
-            MT = (MAC + NPP + NPT) / quantidade de provas
+            MT = (MAC + NPP + NPT) / 3
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400">
             Escala activa: 0 a {{ rule.maxScore }} • Divide pelo total de provas.
@@ -75,6 +75,9 @@ defineEmits<{
           <p class="font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
             MFD = (MT1 + MT2 + MT3) / quantidade de trimestres
           </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Só é calculado quando todos os trimestres têm provas.
+          </p>
         </div>
 
         <div
@@ -87,8 +90,8 @@ defineEmits<{
             Média = Soma das notas / Quantidade de notas
           </p>
           <p class="text-xs text-slate-500 dark:text-slate-400">
-            <strong>TRANSITA</strong>: todas ≥ {{ rule.minPass }} • <strong>RECURSO</strong>: até
-            {{ rule.maxRemedial }} &lt; {{ rule.minPass }} • <strong>NÃO TRANSITA</strong>:
+            <strong>TRANSITADO(A)</strong>: todas ≥ {{ rule.minPass }} • <strong>RECURSO</strong>: até
+            {{ rule.maxRemedial }} &lt; {{ rule.minPass }} • <strong>NÃO TRANSITADO(A)</strong>:
             {{ rule.minReprov }} ou mais &lt; {{ rule.minPass }}.
           </p>
         </div>

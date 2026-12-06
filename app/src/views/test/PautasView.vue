@@ -37,6 +37,10 @@ const selectedYearId = ref<number | null>(null)
 const selectedPeriodstudyId = ref<number | null>(null)
 const searchQuery = ref('')
 
+const ALL_PERIODS = 0
+
+const isAllPeriods = computed(() => !selectedPeriodstudyId.value)
+
 const getTestMax = (t: any): number => {
   const v = Number(t?.max_value ?? t?.maxScore ?? t?.max_score)
   return Number.isFinite(v) && v > 0 ? v : NaN
@@ -85,7 +89,7 @@ onMounted(async () => {
     if (!selectedYearId.value) {
       selectedYearId.value = getDefaultYearId()
     }
-    if (!selectedPeriodstudyId.value) {
+    if (selectedPeriodstudyId.value === null) {
       selectedPeriodstudyId.value = getDefaultPeriodstudyId()
     }
   } catch {}
@@ -166,31 +170,13 @@ const yearOptions = computed(() => {
   }))
 })
 
-const periodstudyOptions = computed(() => {
-  const list = periodstudiesList.value
-  if (!selectedGroupconfigId.value) {
-    return list.map((ps: any) => ({
-      id: Number(ps.id),
-      label: ps.isCurrent ? `${ps.name} (Actual)` : ps.name
-    }))
-  }
-
-  const periodIds = new Set<number>()
-  for (const t of groupTests.value) {
-    if (selectedYearId.value && Number(t.year_id) !== Number(selectedYearId.value)) continue
-    const pId = Number(t.periodstudy_id)
-    if (pId) periodIds.add(pId)
-  }
-
-  const filtered = periodIds.size
-    ? list.filter((ps: any) => periodIds.has(Number(ps.id)))
-    : list
-
-  return filtered.map((ps: any) => ({
+const periodstudyOptions = computed(() => [
+  { id: ALL_PERIODS, label: 'Todos os trimestres' },
+  ...periodstudiesList.value.map((ps: any) => ({
     id: Number(ps.id),
     label: ps.isCurrent ? `${ps.name} (Actual)` : ps.name
   }))
-})
+])
 
 watch(yearOptions, (opts) => {
   if (!opts.length) return
@@ -202,14 +188,9 @@ watch(yearOptions, (opts) => {
 })
 
 watch(periodstudyOptions, (opts) => {
-  if (!opts.length) return
-  if (
-    !selectedPeriodstudyId.value ||
-    !opts.some((o) => Number(o.id) === Number(selectedPeriodstudyId.value))
-  ) {
-    const defId = getDefaultPeriodstudyId()
-    selectedPeriodstudyId.value =
-      defId && opts.some((o) => Number(o.id) === defId) ? defId : Number(opts[0].id)
+  if (selectedPeriodstudyId.value === null) return
+  if (!opts.some((o) => Number(o.id) === Number(selectedPeriodstudyId.value))) {
+    selectedPeriodstudyId.value = ALL_PERIODS
   }
 })
 
@@ -294,13 +275,33 @@ const testtypesList = computed(() => {
     }))
 })
 
+const periodsForTabs = computed(() => {
+  const ids = (periodstudiesList.value || []).map((p: any) => Number(p.id)).filter(Boolean)
+  const fallback = Array.from(
+    new Set(testsForGroupAndYear.value.map((t: any) => Number(t.periodstudy_id)).filter(Boolean))
+  )
+  const finalIds = ids.length ? ids : fallback
+  return finalIds.map((id) => {
+    const p = (periodstudiesList.value || []).find((x: any) => Number(x.id) === id)
+    return { id, name: String(p?.name ?? `Período #${id}`) }
+  })
+})
+
+export interface PeriodSummary {
+  mac: number | null
+  npp: number | null
+  npt: number | null
+  mt: number | null
+}
+
 export interface SubjectAngolaSummary {
   mac: number | null
   npp: number | null
-  pp: number | null
   npt: number | null
   mt: number | null
   mfd: number | null
+  mts: Record<number, number | null>
+  byPeriod: Record<number, PeriodSummary>
 }
 
 export interface StudentGradeEntry {
@@ -326,9 +327,6 @@ const classifyTesttype = (tt: any): TestType => {
   }
   if (code === 'NPP' || combined.includes('PROFESSOR')) {
     return 'NPP'
-  }
-  if (code.startsWith('PP') || combined.includes('PARCELAR')) {
-    return 'PP'
   }
   return 'OTHER'
 }
@@ -415,34 +413,26 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
 
   const calcPeriod = (sid: number, subId: number, pid: number) => {
     const list = testsBySubPeriod.get(`${subId}_${pid}`) || []
+    if (!list.length) {
+      return { macVal: null, nppVal: null, nptVal: null, mtVal: null as number | null }
+    }
+
     const byCat = (c: TestType) => list.filter((t) => catByTestId.get(Number(t.id)) === c)
 
     const macVal = avgTests(sid, byCat('MAC'))
     const nppVal = avgTests(sid, byCat('NPP'))
-    const ppVal = avgTests(sid, byCat('PP'))
     const nptVal = avgTests(sid, byCat('NPT'))
 
     return {
       macVal,
       nppVal,
-      ppVal,
       nptVal,
-      mtVal: mt(macVal, nppVal, ppVal, nptVal)
+      mtVal: mt(macVal, nppVal, nptVal)
     }
   }
 
-  const allPeriodIds = Array.from(
-    new Set(testsForGroupAndYear.value.map((t: any) => Number(t.periodstudy_id)).filter(Boolean))
-  )
-
-  const periodIds = (periodstudiesList.value || [])
-    .map((p: any) => Number(p.id))
-    .filter(Boolean)
-  const mfdPeriodIds = periodIds.length ? periodIds : allPeriodIds
-
-  const targetPeriodId =
-    selectedPeriodstudyId.value ??
-    (allPeriodIds.length ? allPeriodIds[allPeriodIds.length - 1] : 0)
+  const mfdPeriodIds = periodsForTabs.value.map((p) => p.id)
+  const selectedPid = selectedPeriodstudyId.value ? Number(selectedPeriodstudyId.value) : null
 
   const rows: StudentGradeEntry[] = (studentStore.students || [])
     .filter((s: any) => studentIds.has(Number(s?.id)))
@@ -465,18 +455,28 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
           )
         }
 
-        const cur = calcPeriod(sid, sub.id, targetPeriodId)
+        const mts: Record<number, number | null> = {}
+        const byPeriod: Record<number, PeriodSummary> = {}
+        for (const pid of mfdPeriodIds) {
+          const c = calcPeriod(sid, sub.id, pid)
+          mts[pid] = c.mtVal
+          byPeriod[pid] = { mac: c.macVal, npp: c.nppVal, npt: c.nptVal, mt: c.mtVal }
+        }
 
-        const trimestres = mfdPeriodIds.map((pid) => calcPeriod(sid, sub.id, pid).mtVal)
-        const mfdVal = mfd(trimestres, mfdPeriodIds.length)
+        const cur = selectedPid ? byPeriod[selectedPid] : null
+        const mfdVal = mfd(
+          mfdPeriodIds.map((pid) => mts[pid]),
+          mfdPeriodIds.length
+        )
 
         subjectAngola[sub.id] = {
-          mac: cur.macVal,
-          npp: cur.nppVal,
-          pp: cur.ppVal,
-          npt: cur.nptVal,
-          mt: cur.mtVal,
-          mfd: mfdVal
+          mac: cur ? cur.mac : null,
+          npp: cur ? cur.npp : null,
+          npt: cur ? cur.npt : null,
+          mt: cur ? cur.mt : null,
+          mfd: mfdVal,
+          mts,
+          byPeriod
         }
       }
 
@@ -569,7 +569,6 @@ const isLoadingData = computed(
         :options="periodstudyOptions"
         optionLabel="label"
         optionValue="id"
-        showClear
         :disabled="!selectedGroupconfigId"
         placeholder="Período / Trimestre"
         class="w-full rounded-xl text-xs sm:text-sm"
@@ -659,6 +658,8 @@ const isLoadingData = computed(
         :rows="pautaStudents"
         :subjects="relevantSubjects"
         :testtypes="testtypesList"
+        :periods="periodsForTabs"
+        :selected-period-id="selectedPeriodstudyId"
         :rule="activeRule"
         :loading="isLoadingData"
       />
@@ -667,6 +668,7 @@ const isLoadingData = computed(
         v-else
         :rows="pautaStudents"
         :subjects="relevantSubjects"
+        :is-all="isAllPeriods"
         :rule="activeRule"
         :loading="isLoadingData"
       />
