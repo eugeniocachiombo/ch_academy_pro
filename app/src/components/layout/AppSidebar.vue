@@ -82,7 +82,7 @@ const menuItems = computed(() => [
     icon: 'fa-file-lines',
     children: [
       { id: 'tests', label: 'Provas', icon: 'fa-file-pen', permition: p('tests.manage') },
-      { id: 'pautas', label: 'Pautas', icon: 'fa-file-pen', permition: p('pautas.manage') },
+      { id: 'pautas', label: 'Pautas', icon: 'fa-book-open-reader', permition: p('pautas.manage') },
       { id: 'testtypes', label: 'Tipos de Prova', icon: 'fa-file-signature', permition: p('testtypes.manage') },
      // { id: 'periodtests', label: 'Períodos de Prova', icon: 'fa-calendar-check', permition: p('periodtests.manage') },
     ],
