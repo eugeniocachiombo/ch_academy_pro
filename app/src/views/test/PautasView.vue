@@ -8,6 +8,8 @@ import { useYearStore } from '@/stores/year.store'
 import { useStudentStore } from '@/stores/student.store'
 import { useRegisterStore } from '@/stores/register.store'
 import { useClassSubjectStore } from '@/stores/class-subject.store'
+import { useStudentPresenceStore } from '@/stores/student-presence.store'
+import { useStudentPresenceListStore } from '@/stores/student-presence-list.store'
 import { api } from '@/services/api'
 import {
   rule,
@@ -19,10 +21,12 @@ import {
   applyRec,
   type TestType
 } from '@/utils/grading.util'
+import { countPresence, type Count } from '@/utils/presence.util'
 
 import Select from 'primevue/select'
 import TabGeneral from './components/tab-general.vue'
 import TabTesttype from './components/tab-testtype.vue'
+import TabRanking from './components/tab-ranking.vue'
 import TabFinal from './components/tab-final.vue'
 import FormulasModal from './components/formulas-modal.vue'
 
@@ -34,11 +38,13 @@ const yearStore = useYearStore()
 const studentStore = useStudentStore()
 const registerStore = useRegisterStore()
 const classSubjectStore = useClassSubjectStore()
+const presenceStore = useStudentPresenceStore()
+const presenceListStore = useStudentPresenceListStore()
 
 const groupconfigs = ref<any[]>([])
 const subjects = ref<any[]>([])
 
-const activeTab = ref<'general' | 'testtype' | 'final'>('general')
+const activeTab = ref<'general' | 'testtype' | 'ranking' | 'final'>('general')
 const showModal = ref(false)
 
 const selectedGroupconfigId = ref<number | null>(null)
@@ -83,7 +89,9 @@ onMounted(async () => {
       registerStore.list?.(),
       classSubjectStore.list?.(),
       api.get<any[]>('/groupconfigs'),
-      api.get<any[]>('/subjects')
+      api.get<any[]>('/subjects'),
+      presenceStore.list?.(),
+      presenceListStore.list?.()
     ])
 
     if (gcRes.status === 'fulfilled' && Array.isArray(gcRes.value)) {
@@ -239,6 +247,15 @@ const activeRule = computed(() =>
   rule(activeGroupconfig.value?.school_id, activeMaxScore.value)
 )
 
+const presenceMap = computed(() => {
+  if (!selectedGroupconfigId.value) return {}
+  return countPresence(
+    presenceStore.presences || [],
+    presenceListStore.items || [],
+    Number(selectedGroupconfigId.value)
+  )
+})
+
 const relevantSubjects = computed(() => {
   if (!selectedGroupconfigId.value) return []
   const gc = activeGroupconfig.value
@@ -341,6 +358,7 @@ export interface StudentGradeEntry {
   subjectTesttypeAverages: Record<string, number | null>
   subjectAngola: Record<number, SubjectAngolaSummary>
   overallAverage: number | null
+  presence: Record<number, Count>
 }
 
 const pautaStudents = computed<StudentGradeEntry[]>(() => {
@@ -529,7 +547,8 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
         subjectScores,
         subjectTesttypeAverages,
         subjectAngola,
-        overallAverage
+        overallAverage,
+        presence: presenceMap.value[sid] || {}
       }
     })
 
@@ -558,7 +577,7 @@ const isLoadingData = computed(
           Pautas
         </h1>
         <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Seleccione a turma configurada para consultar a pauta geral, as médias (MED) ou o resultado final.
+          Seleccione a turma configurada para consultar a pauta geral, as médias (MED), a classificação ou o resultado final.
         </p>
       </div>
 
@@ -673,6 +692,19 @@ const isLoadingData = computed(
 
         <button
           type="button"
+          @click="activeTab = 'ranking'"
+          :class="[
+            'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all',
+            activeTab === 'ranking'
+              ? 'bg-indigo-600 text-white shadow'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          ]"
+        >
+          Classificação
+        </button>
+
+        <button
+          type="button"
           @click="activeTab = 'final'"
           :class="[
             'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all',
@@ -698,6 +730,16 @@ const isLoadingData = computed(
         :rows="pautaStudents"
         :subjects="relevantSubjects"
         :testtypes="testtypesList"
+        :periods="periodsForTabs"
+        :selected-period-id="selectedPeriodstudyId"
+        :rule="activeRule"
+        :loading="isLoadingData"
+      />
+
+      <TabRanking
+        v-else-if="activeTab === 'ranking'"
+        :rows="pautaStudents"
+        :subjects="relevantSubjects"
         :periods="periodsForTabs"
         :selected-period-id="selectedPeriodstudyId"
         :rule="activeRule"
