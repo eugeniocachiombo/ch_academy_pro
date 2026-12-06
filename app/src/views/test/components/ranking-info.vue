@@ -122,6 +122,19 @@ defineEmits<{
             <template v-else>Turma = alunos sem negativas / alunos avaliados.</template>
           </p>
         </div>
+
+        <div
+          class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-1.5"
+        >
+          <div class="font-bold text-indigo-600 dark:text-indigo-400">5. Rendimento</div>
+          <p class="font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-white">
+            Rendimento = média / {{ rule.maxScore }} × 100
+          </p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            Exemplo: média {{ rule.maxScore * 0.7 }} em {{ rule.maxScore }} dá 70%. Usa só a média
+            do aluno, sem a presença, e não altera a posição.
+          </p>
+        </div>
       </div>
 
       <div

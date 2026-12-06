@@ -266,7 +266,7 @@ const posClass = (pos: number | null): string => {
         :rows="15"
         :rowsPerPageOptions="[15, 30, 50]"
         rowHover
-        tableStyle="min-width: 55rem"
+        tableStyle="min-width: 60rem"
       >
         <template #empty>
           <div class="py-12 text-center text-slate-400 dark:text-slate-500">
@@ -322,6 +322,23 @@ const posClass = (pos: number | null): string => {
             >
               {{ slotProps.data.average }}
             </span>
+            <span v-else class="text-xs text-slate-400">-</span>
+          </template>
+        </Column>
+
+        <Column field="pctAvg" header="Rendimento" sortable style="min-width: 150px">
+          <template #body="slotProps">
+            <div v-if="slotProps.data.pctAvg !== null" class="flex items-center gap-2">
+              <div class="w-16 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  class="h-full bg-emerald-500"
+                  :style="{ width: slotProps.data.pctAvg + '%' }"
+                ></div>
+              </div>
+              <span class="font-mono text-xs text-slate-700 dark:text-slate-200">
+                {{ slotProps.data.pctAvg }}%
+              </span>
+            </div>
             <span v-else class="text-xs text-slate-400">-</span>
           </template>
         </Column>

@@ -25,6 +25,7 @@ import {
     student_name: string
     position: number | null
     average: number | null
+    pctAvg: number | null
     presence: number | null
     score: number | null
     evaluated: number
@@ -114,6 +115,7 @@ import {
         student_name: input.student_name,
         position: null,
         average,
+        pctAvg: average === null ? null : percent(average, r.maxScore),
         presence,
         score: mix(average, presence, weight, r.maxScore),
         evaluated: valid.length,
