@@ -77,17 +77,6 @@ const menuItems = computed(() => [
     ],
   },
   {
-    key: 'tests',
-    label: 'Provas',
-    icon: 'fa-file-lines',
-    children: [
-      { id: 'tests', label: 'Provas', icon: 'fa-file-pen', permition: p('tests.manage') },
-      { id: 'pautas', label: 'Pautas', icon: 'fa-file-lines', permition: p('pautas.manage') },
-      { id: 'testtypes', label: 'Tipos de Prova', icon: 'fa-file-signature', permition: p('testtypes.manage') },
-     // { id: 'periodtests', label: 'Períodos de Prova', icon: 'fa-calendar-check', permition: p('periodtests.manage') },
-    ],
-  },
-  {
     key: 'financial',
     label: 'Financeiro',
     icon: 'fa-wallet',
@@ -118,6 +107,17 @@ const menuItems = computed(() => [
       { id: 'teacherocupations', label: 'Alocação de Professores', icon: 'fa-chalkboard-user', permition: p('teacherocupations.manage') },
       { id: 'teacher-today-rooms', label: 'Salas de Hoje', icon: 'fa-door-open', permition: p('student-presences.manage') },
       { id: 'student-presences', label: 'Presença de Alunos', icon: 'fa-clipboard-user', permition: p('student-presences.manage') },
+    ],
+  },
+  {
+    key: 'tests',
+    label: 'Provas',
+    icon: 'fa-file-lines',
+    children: [
+      { id: 'tests', label: 'Provas', icon: 'fa-file-pen', permition: p('tests.manage') },
+      { id: 'pautas', label: 'Pautas', icon: 'fa-file-lines', permition: p('pautas.manage') },
+      { id: 'testtypes', label: 'Tipos de Prova', icon: 'fa-file-signature', permition: p('testtypes.manage') },
+     // { id: 'periodtests', label: 'Períodos de Prova', icon: 'fa-calendar-check', permition: p('periodtests.manage') },
     ],
   },
   {
