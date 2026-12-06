@@ -9,6 +9,11 @@ import { useAuthStore } from '@/stores/auth.store'
 import { showNotification } from '@/services/general_service'
 import Select from 'primevue/select'
 
+type TestFormState = Omit<TestPayload, 'max_value'> & {
+  id?: number
+  max_value: number | string | null
+}
+
 const props = defineProps<{
   isOpen: boolean
   isEditing: boolean
@@ -48,17 +53,19 @@ const periodstudiesList = computed<any[]>(() => {
   return periodstudyStore.periodstudies || periodstudyStore.periods || []
 })
 
-const currentPeriodstudyId = computed<number | null>(() => {
+const activePeriodstudy = computed<any | null>(() => {
   const list = periodstudiesList.value
-  const current = list.find((ps: any) => Boolean(ps?.isCurrent))
-  if (current?.id) return Number(current.id)
-  return list[0]?.id ? Number(list[0].id) : null
+  return list.find((ps: any) => Boolean(ps?.isCurrent)) || list[0] || null
 })
 
-const emptyForm = (): TestPayload & { id?: number } => ({
+const currentPeriodstudyId = computed<number | null>(() => {
+  return activePeriodstudy.value?.id ? Number(activePeriodstudy.value.id) : null
+})
+
+const emptyForm = (): TestFormState => ({
   name: '',
   date: new Date().toISOString().split('T')[0],
-  max_value: 20,
+  max_value: null,
   groupconfig_id: 0,
   subject_id: 0,
   testtype_id: 0,
@@ -68,12 +75,21 @@ const emptyForm = (): TestPayload & { id?: number } => ({
   created_by: authStore.currentUser?.id ? Number(authStore.currentUser.id) : null
 })
 
-const form = ref<TestPayload & { id?: number }>(emptyForm())
+const form = ref<TestFormState>(emptyForm())
 const fieldErrors = ref<Record<string, string[]>>({})
 const generalMessage = ref('')
 const internalLoading = ref(false)
 const isHydrating = ref(false)
-const lastGeneratedName = ref('')
+
+const syncCurrentAcademicDefaults = () => {
+  if (props.isEditing || isHydrating.value) return
+  if (!form.value.periodstudy_id && currentPeriodstudyId.value) {
+    form.value.periodstudy_id = currentPeriodstudyId.value
+  }
+  if (!form.value.year_id && activeYearId.value) {
+    form.value.year_id = activeYearId.value
+  }
+}
 
 onMounted(async () => {
   try {
@@ -83,25 +99,27 @@ onMounted(async () => {
       yearStore.list?.(),
       classSubjectStore.list?.()
     ])
-    if (!props.isEditing && !form.value.periodstudy_id && currentPeriodstudyId.value) {
-      form.value.periodstudy_id = currentPeriodstudyId.value
-    }
-    if (!props.isEditing && !form.value.year_id && activeYearId.value) {
-      form.value.year_id = activeYearId.value
-    }
+    syncCurrentAcademicDefaults()
   } catch {}
 })
 
 watch(
   () => props.isOpen,
   async (open) => {
-    if (open && !classSubjectStore.classSubjects.length) {
-      try {
-        await classSubjectStore.list()
-      } catch {}
+    if (open) {
+      syncCurrentAcademicDefaults()
+      if (!classSubjectStore.classSubjects.length) {
+        try {
+          await classSubjectStore.list()
+        } catch {}
+      }
     }
   }
 )
+
+watch([currentPeriodstudyId, activeYearId], () => {
+  syncCurrentAcademicDefaults()
+})
 
 const groupconfigOptions = computed(() => {
   return (props.groupconfigs || []).map((gc: any) => {
@@ -196,6 +214,10 @@ const buildGeneratedTestName = (): string => {
   return yearName ? `${left} - ${yearName}` : left
 }
 
+const computedTestDescription = computed(() => {
+  return buildGeneratedTestName() || form.value.name.trim() || ''
+})
+
 watch(
   () => form.value.groupconfig_id,
   (newGcId, oldGcId) => {
@@ -208,24 +230,15 @@ watch(
 )
 
 watch(
-  [() => form.value.testtype_id, () => form.value.subject_id, () => form.value.year_id],
+  [() => form.value.testtype_id, () => form.value.subject_id, () => form.value.year_id, computedTestDescription],
   () => {
     if (isHydrating.value) return
-    const generated = buildGeneratedTestName()
-    if (!generated) return
-
-    const currentName = (form.value.name || '').trim()
-    const canOverwrite =
-      !currentName ||
-      currentName === lastGeneratedName.value ||
-      !props.isEditing
-
-    if (canOverwrite) {
-      form.value.name = generated
-      lastGeneratedName.value = generated
+    form.value.name = computedTestDescription.value
+    if (form.value.name) {
       clearFieldError('name')
     }
-  }
+  },
+  { immediate: true }
 )
 
 const getFieldError = (field: string) => fieldErrors.value[field]?.[0] ?? ''
@@ -244,27 +257,41 @@ watch(
     isHydrating.value = true
     const data = newData as (TestPayload & { id?: number }) | null | undefined
     if (data) {
+      const normalizedMax =
+        data.max_value !== undefined && data.max_value !== null && String(data.max_value).trim() !== ''
+          ? Number(data.max_value)
+          : null
+
+      const resolvedPeriodstudyId =
+        Number(data.periodstudy_id) > 0
+          ? Number(data.periodstudy_id)
+          : (currentPeriodstudyId.value ?? 0)
+
+      const resolvedYearId =
+        Number(data.year_id) > 0
+          ? Number(data.year_id)
+          : (activeYearId.value ?? 0)
+
       form.value = {
         ...emptyForm(),
         ...data,
         name: data.name ?? '',
         date: data.date ? String(data.date).split('T')[0] : new Date().toISOString().split('T')[0],
-        max_value: data.max_value != null && data.max_value !== '' ? Number(data.max_value) : 20,
+        max_value: normalizedMax,
         groupconfig_id: Number(data.groupconfig_id ?? 0),
         subject_id: Number(data.subject_id ?? 0),
         testtype_id: Number(data.testtype_id ?? 0),
-        periodstudy_id: Number(data.periodstudy_id ?? currentPeriodstudyId.value ?? 0),
-        year_id: Number(data.year_id ?? activeYearId.value ?? 0),
+        periodstudy_id: resolvedPeriodstudyId,
+        year_id: resolvedYearId,
         school_id: data.school_id ?? defaultSchoolId.value
       }
-      lastGeneratedName.value = data.name ?? buildGeneratedTestName()
     } else {
       form.value = emptyForm()
-      lastGeneratedName.value = ''
     }
     fieldErrors.value = {}
     generalMessage.value = ''
     isHydrating.value = false
+    form.value.name = computedTestDescription.value
   },
   { immediate: true, deep: true }
 )
@@ -273,18 +300,27 @@ const handleSubmit = async () => {
   if (internalLoading.value) return
   fieldErrors.value = {}
   generalMessage.value = ''
+
+  const rawMax = form.value.max_value
+  const parsedMax = rawMax != null && String(rawMax).trim() !== '' ? Number(rawMax) : NaN
+
+  if (Number.isNaN(parsedMax) || parsedMax <= 0) {
+    fieldErrors.value = {
+      ...fieldErrors.value,
+      max_value: ['Informe a cotação máxima da prova.']
+    }
+    return
+  }
+
   internalLoading.value = true
 
   try {
-    const finalName = form.value.name.trim() || buildGeneratedTestName()
+    const finalName = buildGeneratedTestName() || form.value.name.trim()
 
     const payload: TestPayload = {
       name: finalName,
       date: form.value.date ? new Date(form.value.date).toISOString() : null,
-      max_value:
-        form.value.max_value != null && String(form.value.max_value) !== ''
-          ? Number(form.value.max_value)
-          : null,
+      max_value: parsedMax,
       groupconfig_id: Number(form.value.groupconfig_id),
       subject_id: Number(form.value.subject_id),
       testtype_id: Number(form.value.testtype_id),
@@ -342,6 +378,25 @@ const handleSubmit = async () => {
       </div>
 
       <form @submit.prevent="handleSubmit" class="p-6 space-y-4 overflow-y-auto flex-1">
+        <div class="pb-3 border-b border-slate-200/80 dark:border-slate-800/80">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+            Descrição da Prova
+          </span>
+          <span
+            v-if="computedTestDescription"
+            class="block text-sm font-bold text-indigo-700 dark:text-indigo-300 select-none"
+          >
+            {{ computedTestDescription }}
+          </span>
+          <span
+            v-else
+            class="block text-sm text-slate-400 dark:text-slate-500 select-none"
+          >
+            Aguardando tipo de prova, disciplina e ano lectivo...
+          </span>
+          <span v-if="hasError('name')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('name') }}</span>
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
@@ -432,32 +487,19 @@ const handleSubmit = async () => {
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-              Descrição da Prova <span class="text-red-500">*</span>
+              Cotação Máxima <span class="text-red-500">*</span>
             </label>
             <input
-              v-model="form.name"
-              @input="clearFieldError('name')"
-              type="text"
-              placeholder="Ex: PP1 / Matematica - 2025"
-              :class="[
-                'w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-4 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none transition-all',
-                hasError('name') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500'
-              ]"
-            />
-            <span v-if="hasError('name')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('name') }}</span>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Cotação Máxima</label>
-            <input
-              v-model.number="form.max_value"
+              v-model="form.max_value"
               @input="clearFieldError('max_value')"
               type="number"
               step="0.01"
-              min="0"
+              min="0.01"
+              max="20"
+              placeholder="Ex: 20"
               :class="[
                 'w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none transition-all',
                 hasError('max_value') ? 'border-red-500' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500'
@@ -465,9 +507,7 @@ const handleSubmit = async () => {
             />
             <span v-if="hasError('max_value')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('max_value') }}</span>
           </div>
-        </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Data da Prova</label>
             <input

@@ -1,16 +1,20 @@
 import { z } from "zod";
+import { idOptional, idRequired, numRequired } from "../utils/zod.utils";
 
 export const createTestSchema = z.object({
-    name: z.string({ required_error: "O nome é obrigatório" }).min(1, "O nome é obrigatório"),
-    date: z.coerce.date().optional(),
-    max_value: z.coerce.number().positive().nullable().optional(),
-    groupconfig_id: z.number({ required_error: "A turma configurada é obrigatória" }).int().positive(),
-    subject_id: z.number({ required_error: "A disciplina é obrigatória" }).int().positive(),
-    testtype_id: z.number({ required_error: "O tipo de prova é obrigatório" }).int().positive(),
-    periodstudy_id: z.number({ required_error: "O período de estudo é obrigatório" }).int().positive(),
-    year_id: z.number({ required_error: "O ano lectivo é obrigatório" }).int().positive(),
-    school_id: z.number().int().positive().nullable().optional(),
-    created_by: z.number().int().positive().nullable().optional(),
+  name: z
+    .string({ required_error: "O nome é obrigatório" })
+    .trim()
+    .min(1, "O nome é obrigatório"),
+  date: z.coerce.date().optional(),
+  max_value: numRequired("a cotação máxima", "a"),
+  groupconfig_id: idRequired("a turma configurada", "a"),
+  subject_id: idRequired("a disciplina", "a"),
+  testtype_id: idRequired("o tipo de prova", "o"),
+  periodstudy_id: idRequired("o período de estudo", "o"),
+  year_id: idRequired("o ano lectivo", "o"),
+  school_id: idOptional("escola", "a"),
+  created_by: idOptional("utilizador criador", "o"),
 });
 
 export const updateTestSchema = createTestSchema.partial();

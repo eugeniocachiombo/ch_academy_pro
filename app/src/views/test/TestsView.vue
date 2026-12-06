@@ -18,6 +18,11 @@ import DataTable from 'primevue/datatable'
 import Column from 'primevue/column'
 import Select from 'primevue/select'
 
+type TestFormData = Omit<TestPayload, 'max_value'> & {
+  id?: number
+  max_value: number | null
+}
+
 const testStore = useTestStore()
 const testListStore = useTestListStore()
 const testtypeStore = useTesttypeStore()
@@ -41,7 +46,7 @@ const selectedTesttypeId = ref<number | null>(null)
 const isModalOpen = ref(false)
 const isEditing = ref(false)
 const selectedTest = ref<Test | null>(null)
-const formData = ref<(TestPayload & { id?: number }) | null>(null)
+const formData = ref<TestFormData | null>(null)
 
 const isGradesModalOpen = ref(false)
 const testForGrades = ref<any | null>(null)
@@ -50,6 +55,12 @@ const isDeleteModalOpen = ref(false)
 const testToDeleteId = ref<number | null>(null)
 const testToDeleteName = ref('')
 const isDeleting = ref(false)
+
+const getActivePeriodstudyId = (): number | null => {
+  const list = periodstudyStore.periodstudies || periodstudyStore.periods || []
+  const active = list.find((ps: any) => Boolean(ps?.isCurrent)) || list[0] || null
+  return active?.id ? Number(active.id) : null
+}
 
 onMounted(async () => {
   try {
@@ -72,9 +83,14 @@ onMounted(async () => {
       subjects.value = subRes.value
     }
 
-    const activeYear = (yearStore.years || []).find((y: any) => y?.isCurrent)
+    const activeYear = (yearStore.years || []).find((y: any) => Boolean(y?.isCurrent))
     if (activeYear?.id) {
       selectedYearId.value = Number(activeYear.id)
+    }
+
+    const activePeriodstudyId = getActivePeriodstudyId()
+    if (activePeriodstudyId) {
+      selectedPeriodstudyId.value = activePeriodstudyId
     }
   } catch {}
 })
@@ -138,7 +154,7 @@ const yearFilterOptions = computed(() =>
 const periodstudyFilterOptions = computed(() =>
   (periodstudyStore.periodstudies || periodstudyStore.periods || []).map((ps: any) => ({
     id: Number(ps.id),
-    label: ps.name
+    label: ps.isCurrent ? `${ps.name} (Actual)` : ps.name
   }))
 )
 
@@ -205,14 +221,15 @@ const openCreateModal = () => {
   if (!p('tests.create')) return
   isEditing.value = false
   selectedTest.value = null
+  const periodstudyId = selectedPeriodstudyId.value ?? getActivePeriodstudyId() ?? 0
   formData.value = {
     name: '',
     date: new Date().toISOString().split('T')[0],
-    max_value: 20,
+    max_value: null,
     groupconfig_id: selectedGroupconfigId.value ?? 0,
     subject_id: 0,
     testtype_id: selectedTesttypeId.value ?? 0,
-    periodstudy_id: selectedPeriodstudyId.value ?? 0,
+    periodstudy_id: periodstudyId,
     year_id: selectedYearId.value ?? 0,
     school_id: authStore.currentUser?.school_id ? Number(authStore.currentUser.school_id) : null
   }
@@ -227,7 +244,7 @@ const openEditModal = (test: Test) => {
     id: test.id,
     name: test.name,
     date: test.date || '',
-    max_value: test.max_value != null ? Number(test.max_value) : 20,
+    max_value: test.max_value != null && String(test.max_value) !== '' ? Number(test.max_value) : null,
     groupconfig_id: test.groupconfig_id,
     subject_id: test.subject_id,
     testtype_id: test.testtype_id,
