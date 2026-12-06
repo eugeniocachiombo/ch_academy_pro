@@ -41,6 +41,7 @@ const searchQuery = ref('')
 const selectedYearId = ref<number | null>(null)
 const selectedPeriodstudyId = ref<number | null>(null)
 const selectedGroupconfigId = ref<number | null>(null)
+const selectedSubjectId = ref<number | null>(null)
 const selectedTesttypeId = ref<number | null>(null)
 
 const isModalOpen = ref(false)
@@ -165,6 +166,13 @@ const groupconfigFilterOptions = computed(() =>
   }))
 )
 
+const subjectFilterOptions = computed(() =>
+  subjects.value.map((sub: any) => ({
+    id: Number(sub.id),
+    label: sub.name || `Disciplina #${sub.id}`
+  }))
+)
+
 const testtypeFilterOptions = computed(() =>
   (testtypeStore.testtypes || []).map((tt: any) => ({
     id: Number(tt.id),
@@ -178,6 +186,7 @@ const hasActiveFilters = computed(
     selectedYearId.value !== null ||
     selectedPeriodstudyId.value !== null ||
     selectedGroupconfigId.value !== null ||
+    selectedSubjectId.value !== null ||
     selectedTesttypeId.value !== null
 )
 
@@ -187,6 +196,7 @@ const filteredTests = computed(() => {
     if (selectedYearId.value && Number(item.year_id) !== Number(selectedYearId.value)) return false
     if (selectedPeriodstudyId.value && Number(item.periodstudy_id) !== Number(selectedPeriodstudyId.value)) return false
     if (selectedGroupconfigId.value && Number(item.groupconfig_id) !== Number(selectedGroupconfigId.value)) return false
+    if (selectedSubjectId.value && Number(item.subject_id) !== Number(selectedSubjectId.value)) return false
     if (selectedTesttypeId.value && Number(item.testtype_id) !== Number(selectedTesttypeId.value)) return false
     if (!term) return true
     return (
@@ -203,6 +213,7 @@ const clearFilters = () => {
   selectedYearId.value = null
   selectedPeriodstudyId.value = null
   selectedGroupconfigId.value = null
+  selectedSubjectId.value = null
   selectedTesttypeId.value = null
 }
 
@@ -227,7 +238,7 @@ const openCreateModal = () => {
     date: new Date().toISOString().split('T')[0],
     max_value: null,
     groupconfig_id: selectedGroupconfigId.value ?? 0,
-    subject_id: 0,
+    subject_id: selectedSubjectId.value ?? 0,
     testtype_id: selectedTesttypeId.value ?? 0,
     periodstudy_id: periodstudyId,
     year_id: selectedYearId.value ?? 0,
@@ -377,70 +388,107 @@ const handleDelete = async () => {
       </div>
     </div>
 
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <div class="relative lg:col-span-1">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="relative w-full sm:max-w-md">
           <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
           <input
             v-model="searchQuery"
             type="text"
-            placeholder="Pesquisar prova, turma..."
-            class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+            placeholder="Pesquisar por prova, turma, disciplina ou tipo..."
+            class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl pl-9 pr-4 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
           />
         </div>
 
-        <Select
-          v-model="selectedYearId"
-          :options="yearFilterOptions"
-          optionLabel="label"
-          optionValue="id"
-          showClear
-          placeholder="Ano lectivo"
-          class="w-full rounded-xl text-xs sm:text-sm"
-        />
-
-        <Select
-          v-model="selectedPeriodstudyId"
-          :options="periodstudyFilterOptions"
-          optionLabel="label"
-          optionValue="id"
-          showClear
-          placeholder="Período / Trimestre"
-          class="w-full rounded-xl text-xs sm:text-sm"
-        />
-
-        <Select
-          v-model="selectedGroupconfigId"
-          :options="groupconfigFilterOptions"
-          optionLabel="label"
-          optionValue="id"
-          filter
-          showClear
-          placeholder="Turma configurada"
-          class="w-full rounded-xl text-xs sm:text-sm"
-        />
-
-        <Select
-          v-model="selectedTesttypeId"
-          :options="testtypeFilterOptions"
-          optionLabel="label"
-          optionValue="id"
-          filter
-          showClear
-          placeholder="Tipo de prova"
-          class="w-full rounded-xl text-xs sm:text-sm"
-        />
-      </div>
-
-      <div v-if="hasActiveFilters" class="flex justify-end">
         <button
+          v-if="hasActiveFilters"
           type="button"
           @click="clearFilters"
-          class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+          class="self-start sm:self-auto px-3.5 py-2 rounded-xl text-xs font-semibold text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100/80 dark:hover:bg-indigo-900/40 transition-colors flex items-center gap-1.5"
         >
-          <i class="fa-solid fa-rotate-left text-[10px]"></i>
+          <i class="fa-solid fa-rotate-left text-[11px]"></i>
           Limpar filtros
         </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 pt-1">
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Ano Lectivo
+          </label>
+          <Select
+            v-model="selectedYearId"
+            :options="yearFilterOptions"
+            optionLabel="label"
+            optionValue="id"
+            showClear
+            placeholder="Todos os anos"
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Trimestre
+          </label>
+          <Select
+            v-model="selectedPeriodstudyId"
+            :options="periodstudyFilterOptions"
+            optionLabel="label"
+            optionValue="id"
+            showClear
+            placeholder="Todos os trimestres"
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Turma Configurada
+          </label>
+          <Select
+            v-model="selectedGroupconfigId"
+            :options="groupconfigFilterOptions"
+            optionLabel="label"
+            optionValue="id"
+            filter
+            showClear
+            placeholder="Todas as turmas"
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Disciplina
+          </label>
+          <Select
+            v-model="selectedSubjectId"
+            :options="subjectFilterOptions"
+            optionLabel="label"
+            optionValue="id"
+            filter
+            showClear
+            placeholder="Todas as disciplinas"
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
+
+        <div class="space-y-1.5">
+          <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            Tipo de Prova
+          </label>
+          <Select
+            v-model="selectedTesttypeId"
+            :options="testtypeFilterOptions"
+            optionLabel="label"
+            optionValue="id"
+            filter
+            showClear
+            placeholder="Todos os tipos"
+            class="w-full rounded-xl text-sm"
+          />
+        </div>
       </div>
     </div>
 
