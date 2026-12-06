@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useTestStore, type Test, type TestPayload } from '@/stores/test.store'
 import { useTestListStore } from '@/stores/test_list.store'
 import { useTesttypeStore } from '@/stores/testtype.store'
 import { usePeriodstudyStore } from '@/stores/periodstudy.store'
 import { useYearStore } from '@/stores/year.store'
+import { useClassSubjectStore } from '@/stores/class-subject.store'
 import { useStudentStore } from '@/stores/student.store'
 import { useRegisterStore } from '@/stores/register.store'
 import { useAuthStore } from '@/stores/auth.store'
@@ -28,6 +29,7 @@ const testListStore = useTestListStore()
 const testtypeStore = useTesttypeStore()
 const periodstudyStore = usePeriodstudyStore()
 const yearStore = useYearStore()
+const classSubjectStore = useClassSubjectStore()
 const studentStore = useStudentStore()
 const registerStore = useRegisterStore()
 const authStore = useAuthStore()
@@ -36,6 +38,7 @@ const p = (name: string) => authStore.getPermition(name)
 
 const groupconfigs = ref<any[]>([])
 const subjects = ref<any[]>([])
+const classSubjectsRaw = ref<any[]>([])
 
 const searchQuery = ref('')
 const selectedYearId = ref<number | null>(null)
@@ -48,6 +51,7 @@ const isModalOpen = ref(false)
 const isEditing = ref(false)
 const selectedTest = ref<Test | null>(null)
 const formData = ref<TestFormData | null>(null)
+const activeModalGroupconfigId = ref<number | null>(null)
 
 const isGradesModalOpen = ref(false)
 const testForGrades = ref<any | null>(null)
@@ -63,18 +67,72 @@ const getActivePeriodstudyId = (): number | null => {
   return active?.id ? Number(active.id) : null
 }
 
+const allClassSubjects = computed<any[]>(() => {
+  const storeList =
+    (classSubjectStore as any).classSubjects ||
+    (classSubjectStore as any).class_subjects ||
+    (classSubjectStore as any).items ||
+    []
+  return storeList.length ? storeList : classSubjectsRaw.value
+})
+
+const getClassIdForGroupconfig = (gcId: number | null): number | null => {
+  if (!gcId) return null
+  const gc = groupconfigs.value.find((item: any) => Number(item.id) === Number(gcId))
+  if (!gc) return null
+  const rawClassId = gc.class_id ?? gc.class?.id ?? gc.classe_id ?? gc.classe?.id
+  return rawClassId != null && rawClassId !== '' ? Number(rawClassId) : null
+}
+
+const getSubjectsForGroupconfig = (gcId: number | null): any[] => {
+  const allSubjects = subjects.value || []
+  if (!gcId) return allSubjects
+
+  const gc = groupconfigs.value.find((item: any) => Number(item.id) === Number(gcId))
+  const classId = getClassIdForGroupconfig(gcId)
+  const allowedIds = new Set<number>()
+
+  if (classId) {
+    for (const cs of allClassSubjects.value) {
+      const csClassId = Number(cs?.class_id ?? cs?.class?.id)
+      if (csClassId === classId) {
+        const subId = Number(cs?.subject_id ?? cs?.subject?.id)
+        if (!Number.isNaN(subId) && subId > 0) {
+          allowedIds.add(subId)
+        }
+      }
+    }
+  }
+
+  const nestedLists = [gc?.subjects, gc?.classSubjects, gc?.class?.subjects, gc?.class?.classSubjects]
+  for (const list of nestedLists) {
+    if (Array.isArray(list)) {
+      for (const s of list) {
+        const subId = Number(s?.subject_id ?? s?.subject?.id ?? s?.id)
+        if (!Number.isNaN(subId) && subId > 0) {
+          allowedIds.add(subId)
+        }
+      }
+    }
+  }
+
+  return allSubjects.filter((sub: any) => allowedIds.has(Number(sub.id)))
+}
+
 onMounted(async () => {
   try {
-    const [, , , , , , , gcRes, subRes] = await Promise.allSettled([
+    const [, , , , , , , , gcRes, subRes, csRes] = await Promise.allSettled([
       testStore.list?.(),
       testListStore.list?.(),
       testtypeStore.list?.(),
       periodstudyStore.list?.(),
       yearStore.list?.(),
+      classSubjectStore.list?.(),
       studentStore.list?.(),
       registerStore.list?.(),
       api.get<any[]>('/groupconfigs'),
-      api.get<any[]>('/subjects')
+      api.get<any[]>('/subjects'),
+      api.get<any[]>('/class-subjects')
     ])
 
     if (gcRes.status === 'fulfilled' && Array.isArray(gcRes.value)) {
@@ -82,6 +140,9 @@ onMounted(async () => {
     }
     if (subRes.status === 'fulfilled' && Array.isArray(subRes.value)) {
       subjects.value = subRes.value
+    }
+    if (csRes.status === 'fulfilled' && Array.isArray(csRes.value)) {
+      classSubjectsRaw.value = csRes.value
     }
 
     const activeYear = (yearStore.years || []).find((y: any) => Boolean(y?.isCurrent))
@@ -166,12 +227,30 @@ const groupconfigFilterOptions = computed(() =>
   }))
 )
 
+const availableSubjectsForFilter = computed(() =>
+  getSubjectsForGroupconfig(selectedGroupconfigId.value)
+)
+
 const subjectFilterOptions = computed(() =>
-  subjects.value.map((sub: any) => ({
+  availableSubjectsForFilter.value.map((sub: any) => ({
     id: Number(sub.id),
     label: sub.name || `Disciplina #${sub.id}`
   }))
 )
+
+const modalSubjects = computed(() => {
+  const gcId = activeModalGroupconfigId.value || null
+  if (!gcId) return []
+  return getSubjectsForGroupconfig(gcId)
+})
+
+watch(selectedGroupconfigId, (newGcId) => {
+  if (!selectedSubjectId.value) return
+  const allowedIds = new Set(getSubjectsForGroupconfig(newGcId).map((s: any) => Number(s.id)))
+  if (!allowedIds.has(Number(selectedSubjectId.value))) {
+    selectedSubjectId.value = null
+  }
+})
 
 const testtypeFilterOptions = computed(() =>
   (testtypeStore.testtypes || []).map((tt: any) => ({
@@ -233,12 +312,20 @@ const openCreateModal = () => {
   isEditing.value = false
   selectedTest.value = null
   const periodstudyId = selectedPeriodstudyId.value ?? getActivePeriodstudyId() ?? 0
+  const gcId = selectedGroupconfigId.value ?? 0
+  const allowedSubIds = new Set(getSubjectsForGroupconfig(gcId || null).map((s: any) => Number(s.id)))
+  const subId =
+    selectedSubjectId.value && allowedSubIds.has(Number(selectedSubjectId.value))
+      ? Number(selectedSubjectId.value)
+      : 0
+
+  activeModalGroupconfigId.value = gcId || null
   formData.value = {
     name: '',
     date: new Date().toISOString().split('T')[0],
     max_value: null,
-    groupconfig_id: selectedGroupconfigId.value ?? 0,
-    subject_id: selectedSubjectId.value ?? 0,
+    groupconfig_id: gcId,
+    subject_id: subId,
     testtype_id: selectedTesttypeId.value ?? 0,
     periodstudy_id: periodstudyId,
     year_id: selectedYearId.value ?? 0,
@@ -251,6 +338,7 @@ const openEditModal = (test: Test) => {
   if (!p('tests.update')) return
   isEditing.value = true
   selectedTest.value = test
+  activeModalGroupconfigId.value = Number(test.groupconfig_id) || null
   formData.value = {
     id: test.id,
     name: test.name,
@@ -266,10 +354,15 @@ const openEditModal = (test: Test) => {
   isModalOpen.value = true
 }
 
+const handleModalGroupconfigChange = (gcId: number) => {
+  activeModalGroupconfigId.value = Number(gcId) || null
+}
+
 const closeModal = () => {
   isModalOpen.value = false
   selectedTest.value = null
   formData.value = null
+  activeModalGroupconfigId.value = null
   testStore.clearError()
 }
 
@@ -469,7 +562,8 @@ const handleDelete = async () => {
             optionValue="id"
             filter
             showClear
-            placeholder="Todas as disciplinas"
+            :disabled="Boolean(selectedGroupconfigId && !subjectFilterOptions.length)"
+            :placeholder="selectedGroupconfigId && !subjectFilterOptions.length ? 'Sem disciplinas na turma' : 'Todas as disciplinas'"
             class="w-full rounded-xl text-sm"
           />
         </div>
@@ -598,7 +692,8 @@ const handleDelete = async () => {
       :is-loading="testStore.isLoading"
       :initial-data="formData"
       :groupconfigs="groupconfigs"
-      :subjects="subjects"
+      :subjects="modalSubjects"
+      @groupconfig-change="handleModalGroupconfigChange"
       @close="closeModal"
       @saved="handleSaved"
     />
