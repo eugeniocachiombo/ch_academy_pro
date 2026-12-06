@@ -26,6 +26,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'saved'): void
+  (e: 'groupconfig-change', id: number): void
 }>()
 
 const testStore = useTestStore()
@@ -221,7 +222,11 @@ const computedTestDescription = computed(() => {
 watch(
   () => form.value.groupconfig_id,
   (newGcId, oldGcId) => {
-    if (isHydrating.value || newGcId === oldGcId) return
+    if (newGcId === oldGcId) return
+
+    emit('groupconfig-change', Number(newGcId) || 0)
+
+    if (isHydrating.value) return
     const validIds = new Set(subjectOptions.value.map((opt) => Number(opt.id)))
     if (!validIds.has(Number(form.value.subject_id))) {
       form.value.subject_id = 0
