@@ -3,6 +3,7 @@ model Testtype {
   code      String
   name      String
   school_id Int?
+  editable    Boolean? @default(true)
 
   school      School?      @relation(fields: [school_id], references: [id])
   periodtests Periodtest[]

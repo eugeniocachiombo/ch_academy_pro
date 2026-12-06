@@ -318,7 +318,7 @@ export async function seedAcademic(tx: any = prisma) {
                     data: { name: subject.name },
                 });
                 stats.subjects.updated++;
-                console.log(`[DISCIPLINA] ATUALIZADA: ${subject.name} (${subject.code}) id=${subjectRecord.id}`);
+                console.log(`[DISCIPLINA] ACTUALIZADA: ${subject.name} (${subject.code}) id=${subjectRecord.id}`);
             } else {
                 subjectRecord = await tx.subject.create({
                     data: {
@@ -430,6 +430,28 @@ export async function seedAcademic(tx: any = prisma) {
         });
         console.log("Grau Acadêmico criada/actualizada:", degree);
     }
+    
+    
+    const testTypes = [
+        { id: 1, name: "Nota da Prova Trimestral", code: "NPT" },
+        { id: 2, name: "Nota da Prova do Professor", code: "NPP" },
+        { id: 3, name: "Média das Avaliações Contínuas", code: "MAC" },
+    ];
+    for (const data of testTypes) {
+        await tx.testtype.upsert({
+            where: { id: data.id, code: data.code, school_id: null },
+            update: {},
+            create: {
+                name: data.name,
+                code: data.code,
+                editable: false,
+                school_id: null,
+            },
+        });
+        console.log("[TIPO-PROVA] criada/actualizada:", data.name);
+    }
+
+    
 
     // const periodstudies = ["I Trimestre", "II Trimestre", "III Trimestre"];
     // for (const period of periodstudies) {
@@ -454,7 +476,7 @@ export async function seedAcademic(tx: any = prisma) {
     console.log("\n========== RESUMO DO SEED ACADÉMICO ==========");
     console.log(`Cursos:                cadastrados=${stats.courses.created} atualizados=${stats.courses.updated} falhas=${stats.courses.failed}`);
     console.log(`Classes:               cadastradas=${stats.classes.created} já existiam=${stats.classes.existing} falhas=${stats.classes.failed}`);
-    console.log(`Disciplinas:           cadastradas=${stats.subjects.created} atualizadas=${stats.subjects.updated} falhas=${stats.subjects.failed}`);
+    console.log(`Disciplinas:           cadastradas=${stats.subjects.created} aCtualizadas=${stats.subjects.updated} falhas=${stats.subjects.failed}`);
     console.log(`Classes por curso:     cadastrados=${stats.classCourses.created} já existiam=${stats.classCourses.existing} falhas=${stats.classCourses.failed}`);
     console.log(`Disciplinas por classe: cadastradas=${stats.classSubjects.created} já existiam=${stats.classSubjects.existing} falhas=${stats.classSubjects.failed}`);
     console.log("==============================================");
