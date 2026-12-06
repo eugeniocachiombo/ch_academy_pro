@@ -74,6 +74,8 @@ const emptySummary: SubjectAngolaSummary = {
   npt: null,
   mt: null,
   mfd: null,
+  mfdBase: null,
+  rec: null,
   mts: {},
   byPeriod: {}
 }
@@ -89,6 +91,8 @@ interface TesttypeTableRow {
   npt: number | null
   mt: number | null
   mfd: number | null
+  mfdBase: number | null
+  rec: number | null
   mts: Record<number, number | null>
   status: RowStatus
 }
@@ -103,33 +107,35 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
     const summary: SubjectAngolaSummary = row.subjectAngola?.[subId] || emptySummary
     const current = !isAll.value ? summary.byPeriod?.[pid] : undefined
 
-    const mac = current ? current.mac : null
-    const npp = current ? current.npp : null
-    const npt = current ? current.npt : null
-    const mt = current ? current.mt : null
+    const macVal = current ? current.mac : null
+    const nppVal = current ? current.npp : null
+    const nptVal = current ? current.npt : null
+    const mtVal = current ? current.mt : null
+
+    const mfdVal = isAll.value ? summary.mfd : mtVal
+    const recVal = isAll.value ? summary.rec : null
+    const mfdBaseVal = isAll.value ? summary.mfdBase : null
 
     let status: RowStatus = 'SEM NOTAS'
 
-    if (isAll.value) {
-      if (summary.mfd !== null && summary.mfd !== undefined) {
-        status = pass(summary.mfd, props.rule) ? 'APTO' : 'NÃO APTO'
-      } else {
-        const hasAny = Object.values(summary.mts || {}).some((v) => v !== null && v !== undefined)
-        status = hasAny ? 'EM CURSO' : 'SEM NOTAS'
-      }
-    } else if (mt !== null && mt !== undefined) {
-      status = pass(mt, props.rule) ? 'APTO' : 'NÃO APTO'
+    if (mfdVal !== null && mfdVal !== undefined) {
+      status = pass(mfdVal, props.rule) ? 'APTO' : 'NÃO APTO'
+    } else if (isAll.value) {
+      const hasAny = Object.values(summary.mts || {}).some((v) => v !== null && v !== undefined)
+      status = hasAny ? 'EM CURSO' : 'SEM NOTAS'
     }
 
     return {
       student_id: row.student_id,
       processnum: row.processnum,
       student_name: row.student_name,
-      mac,
-      npp,
-      npt,
-      mt,
-      mfd: summary.mfd,
+      mac: macVal,
+      npp: nppVal,
+      npt: nptVal,
+      mt: mtVal,
+      mfd: mfdVal,
+      mfdBase: mfdBaseVal,
+      rec: recVal,
       mts: summary.mts || {},
       status
     }
@@ -163,6 +169,10 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
         <span>
           <strong class="text-amber-600 dark:text-amber-400">MFD</strong>: Média Final da
           Disciplina
+        </span>
+        <span>
+          <strong class="text-amber-600 dark:text-amber-400">REC</strong>: Prova de Recurso
+          (substitui o MFD se reprovar)
         </span>
       </div>
 
@@ -311,19 +321,35 @@ const tableRows = computed<TesttypeTableRow[]>(() => {
           </template>
         </Column>
 
-        <Column v-if="isAll" field="mfd" header="MFD" sortable style="min-width: 105px">
+        <Column v-if="isAll" field="rec" header="REC" sortable style="min-width: 95px">
           <template #body="slotProps">
-            <span
-              v-if="slotProps.data.mfd !== null"
-              :class="[
-                'font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg',
-                pass(slotProps.data.mfd, props.rule)
-                  ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                  : 'bg-red-500/10 text-red-600 dark:text-red-400'
-              ]"
-            >
-              {{ slotProps.data.mfd }}
+            <span class="font-mono text-xs text-slate-700 dark:text-slate-200">
+              {{ slotProps.data.rec ?? '-' }}
             </span>
+          </template>
+        </Column>
+
+        <Column field="mfd" header="MFD" sortable style="min-width: 115px">
+          <template #body="slotProps">
+            <template v-if="slotProps.data.mfd !== null && slotProps.data.mfd !== undefined">
+              <span
+                :class="[
+                  'font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg',
+                  pass(slotProps.data.mfd, props.rule)
+                    ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+                    : 'bg-red-500/10 text-red-600 dark:text-red-400'
+                ]"
+              >
+                {{ slotProps.data.mfd }}
+              </span>
+              <span
+                v-if="slotProps.data.rec !== null && slotProps.data.rec !== undefined"
+                class="ml-1 text-[10px] font-bold text-amber-600 dark:text-amber-400"
+                :title="'Média antes do recurso: ' + slotProps.data.mfdBase"
+              >
+                R
+              </span>
+            </template>
             <span v-else class="text-xs text-slate-400">-</span>
           </template>
         </Column>

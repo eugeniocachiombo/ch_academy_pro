@@ -37,8 +37,10 @@ interface FinalYearRow {
   processnum: string | number
   student_name: string
   subjectMfds: Record<number, number | null>
+  subjectRecs: Record<number, number | null>
   annualAverage: number | null
   failedSubjectsCount: number
+  pendingRec: number
   finalStatus: FinalStatus
 }
 
@@ -47,12 +49,22 @@ const finalRows = computed<FinalYearRow[]>(() => {
 
   return (props.rows || []).map((row) => {
     const subjectMfds: Record<number, number | null> = {}
+    const subjectRecs: Record<number, number | null> = {}
     const orderedMfds: Array<number | null> = []
+    let pendingRec = 0
 
     for (const sub of props.subjects || []) {
-      const mfdScore = row.subjectAngola?.[sub.id]?.mfd ?? null
+      const summary = row.subjectAngola?.[sub.id]
+      const mfdScore = summary?.mfd ?? null
+      const recScore = summary?.rec ?? null
+
       subjectMfds[sub.id] = mfdScore
+      subjectRecs[sub.id] = recScore
       orderedMfds.push(mfdScore)
+
+      if (mfdScore !== null && reprov(mfdScore, props.rule) && recScore === null) {
+        pendingRec++
+      }
     }
 
     const validMfds = orderedMfds.filter(
@@ -64,9 +76,11 @@ const finalRows = computed<FinalYearRow[]>(() => {
       processnum: row.processnum,
       student_name: row.student_name,
       subjectMfds,
+      subjectRecs,
       annualAverage: validMfds.length === expected ? avg(validMfds) : null,
       failedSubjectsCount: validMfds.filter((v) => reprov(v, props.rule)).length,
-      finalStatus: result(orderedMfds, props.rule, expected)
+      pendingRec,
+      finalStatus: result(orderedMfds, props.rule, expected, pendingRec)
     }
   })
 })
@@ -84,14 +98,19 @@ const finalRows = computed<FinalYearRow[]>(() => {
         </span>
         <span>
           <strong class="text-amber-600 dark:text-amber-400">RECURSO</strong>: Até
-          {{ props.rule.maxRemedial }} disciplinas com MFD &lt; {{ props.rule.minPass }}
+          {{ props.rule.maxRemedial }} disciplinas com MFD &lt; {{ props.rule.minPass }} sem
+          nota de recurso
         </span>
         <span>
           <strong class="text-red-600 dark:text-red-400">NÃO TRANSITADO(A)</strong>:
-          {{ props.rule.minReprov }} ou mais disciplinas com MFD &lt; {{ props.rule.minPass }}
+          {{ props.rule.minReprov }} ou mais disciplinas reprovadas, ou reprovou no recurso
         </span>
         <span>
           <strong class="text-slate-500">EM CURSO</strong>: faltam notas em algum trimestre ou disciplina
+        </span>
+        <span>
+          <strong class="text-amber-600 dark:text-amber-400">R</strong>: nota de recurso a
+          substituir o MFD
         </span>
       </div>
     </div>
@@ -142,20 +161,33 @@ const finalRows = computed<FinalYearRow[]>(() => {
           </template>
 
           <template #body="slotProps">
-            <span
+            <template
               v-if="
                 slotProps.data.subjectMfds[sub.id] !== null &&
                 slotProps.data.subjectMfds[sub.id] !== undefined
               "
-              :class="[
-                'font-mono text-xs font-bold px-2 py-0.5 rounded-lg',
-                pass(slotProps.data.subjectMfds[sub.id], props.rule)
-                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                  : 'bg-red-500/10 text-red-600 dark:text-red-400'
-              ]"
             >
-              {{ slotProps.data.subjectMfds[sub.id] }}
-            </span>
+              <span
+                :class="[
+                  'font-mono text-xs font-bold px-2 py-0.5 rounded-lg',
+                  pass(slotProps.data.subjectMfds[sub.id], props.rule)
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                    : 'bg-red-500/10 text-red-600 dark:text-red-400'
+                ]"
+              >
+                {{ slotProps.data.subjectMfds[sub.id] }}
+              </span>
+              <span
+                v-if="
+                  slotProps.data.subjectRecs[sub.id] !== null &&
+                  slotProps.data.subjectRecs[sub.id] !== undefined
+                "
+                class="ml-1 text-[10px] font-bold text-amber-600 dark:text-amber-400"
+                title="Nota de recurso"
+              >
+                R
+              </span>
+            </template>
             <span v-else class="text-xs text-slate-400">-</span>
           </template>
         </Column>

@@ -9,7 +9,16 @@ import { useStudentStore } from '@/stores/student.store'
 import { useRegisterStore } from '@/stores/register.store'
 import { useClassSubjectStore } from '@/stores/class-subject.store'
 import { api } from '@/services/api'
-import { rule, normalize, avg, mt, mfd, type TestType } from '@/utils/grading.util'
+import {
+  rule,
+  normalize,
+  avg,
+  mt,
+  mfd,
+  reprov,
+  applyRec,
+  type TestType
+} from '@/utils/grading.util'
 
 import Select from 'primevue/select'
 import TabGeneral from './components/tab-general.vue'
@@ -38,8 +47,6 @@ const selectedPeriodstudyId = ref<number | null>(null)
 const searchQuery = ref('')
 
 const ALL_PERIODS = 0
-
-const isAllPeriods = computed(() => !selectedPeriodstudyId.value)
 
 const getTestMax = (t: any): number => {
   const v = Number(t?.max_value ?? t?.maxScore ?? t?.max_score)
@@ -261,13 +268,33 @@ const relevantSubjects = computed(() => {
   }))
 })
 
+const classifyTesttype = (tt: any): TestType => {
+  const code = String(tt?.code || '').trim().toUpperCase()
+  const name = String(tt?.name || '').trim().toUpperCase()
+  const combined = `${code} ${name}`
+
+  if (code === 'REC' || combined.includes('RECUPERA') || combined.includes('RECURSO')) {
+    return 'REC'
+  }
+  if (code === 'MAC' || combined.includes('CONTÍNUA') || combined.includes('CONTINUA')) {
+    return 'MAC'
+  }
+  if (code.startsWith('NPT') || code.startsWith('PT') || combined.includes('TRIMESTRAL')) {
+    return 'NPT'
+  }
+  if (code === 'NPP' || combined.includes('PROFESSOR')) {
+    return 'NPP'
+  }
+  return 'OTHER'
+}
+
 const testtypesList = computed(() => {
   if (!selectedGroupconfigId.value) return []
   const typeIds = new Set<number>(
     filteredTests.value.map((t: any) => Number(t.testtype_id)).filter(Boolean)
   )
   return (testtypeStore.testtypes || [])
-    .filter((tt: any) => typeIds.has(Number(tt.id)))
+    .filter((tt: any) => typeIds.has(Number(tt.id)) && classifyTesttype(tt) !== 'REC')
     .map((tt: any) => ({
       id: Number(tt.id),
       code: tt.code || tt.name || `Tipo #${tt.id}`,
@@ -300,6 +327,8 @@ export interface SubjectAngolaSummary {
   npt: number | null
   mt: number | null
   mfd: number | null
+  mfdBase: number | null
+  rec: number | null
   mts: Record<number, number | null>
   byPeriod: Record<number, PeriodSummary>
 }
@@ -314,27 +343,11 @@ export interface StudentGradeEntry {
   overallAverage: number | null
 }
 
-const classifyTesttype = (tt: any): TestType => {
-  const code = String(tt?.code || '').trim().toUpperCase()
-  const name = String(tt?.name || '').trim().toUpperCase()
-  const combined = `${code} ${name}`
-
-  if (code === 'MAC' || combined.includes('CONTÍNUA') || combined.includes('CONTINUA')) {
-    return 'MAC'
-  }
-  if (code.startsWith('NPT') || code.startsWith('PT') || combined.includes('TRIMESTRAL')) {
-    return 'NPT'
-  }
-  if (code === 'NPP' || combined.includes('PROFESSOR')) {
-    return 'NPP'
-  }
-  return 'OTHER'
-}
-
 const pautaStudents = computed<StudentGradeEntry[]>(() => {
   if (!selectedGroupconfigId.value) return []
 
   const targetMax = activeRule.value.maxScore
+  const activeR = activeRule.value
 
   const registers = (registerStore.registers || []).filter((reg: any) => {
     if (!reg) return false
@@ -361,11 +374,21 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
   const allGroupTestsById = new Map<number, any>()
   const catByTestId = new Map<number, TestType>()
   const testsBySubPeriod = new Map<string, any[]>()
+  const recTestsBySub = new Map<number, any[]>()
 
   for (const t of testsForGroupAndYear.value) {
     const tid = Number(t.id)
+    const cat = classifyTesttype(testtypeById.get(Number(t.testtype_id)))
     allGroupTestsById.set(tid, t)
-    catByTestId.set(tid, classifyTesttype(testtypeById.get(Number(t.testtype_id))))
+    catByTestId.set(tid, cat)
+
+    if (cat === 'REC') {
+      const subId = Number(t.subject_id)
+      const recArr = recTestsBySub.get(subId) || []
+      recArr.push(t)
+      recTestsBySub.set(subId, recArr)
+      continue
+    }
 
     const key = `${Number(t.subject_id)}_${Number(t.periodstudy_id || 0)}`
     const arr = testsBySubPeriod.get(key) || []
@@ -377,6 +400,8 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
   const filteredBySubType = new Map<string, any[]>()
 
   for (const t of filteredTests.value) {
+    if (catByTestId.get(Number(t.id)) === 'REC') continue
+
     const subId = Number(t.subject_id)
     const subArr = filteredBySub.get(subId) || []
     subArr.push(t)
@@ -409,6 +434,15 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
   const avgTests = (sid: number, list: any[]): number | null => {
     if (!list.length) return null
     return avg(list.map((t) => scoreByStudentTest.get(`${sid}_${Number(t.id)}`) ?? 0))
+  }
+
+  const recScore = (sid: number, subId: number): number | null => {
+    let found: number | null = null
+    for (const t of recTestsBySub.get(subId) || []) {
+      const v = scoreByStudentTest.get(`${sid}_${Number(t.id)}`)
+      if (v !== undefined) found = v
+    }
+    return found
   }
 
   const calcPeriod = (sid: number, subId: number, pid: number) => {
@@ -464,17 +498,23 @@ const pautaStudents = computed<StudentGradeEntry[]>(() => {
         }
 
         const cur = selectedPid ? byPeriod[selectedPid] : null
-        const mfdVal = mfd(
+
+        const mfdBase = mfd(
           mfdPeriodIds.map((pid) => mts[pid]),
           mfdPeriodIds.length
         )
+        const recVal =
+          mfdBase !== null && reprov(mfdBase, activeR) ? recScore(sid, sub.id) : null
+        const mfdFinal = applyRec(mfdBase, recVal, activeR)
 
         subjectAngola[sub.id] = {
           mac: cur ? cur.mac : null,
           npp: cur ? cur.npp : null,
           npt: cur ? cur.npt : null,
           mt: cur ? cur.mt : null,
-          mfd: mfdVal,
+          mfd: mfdFinal,
+          mfdBase,
+          rec: recVal,
           mts,
           byPeriod
         }
@@ -668,7 +708,6 @@ const isLoadingData = computed(
         v-else
         :rows="pautaStudents"
         :subjects="relevantSubjects"
-        :is-all="isAllPeriods"
         :rule="activeRule"
         :loading="isLoadingData"
       />

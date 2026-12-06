@@ -6,7 +6,7 @@ export const RULE = {
 }
 
 export type GradingRule = typeof RULE
-export type TestType = 'MAC' | 'NPP' | 'NPT' | 'OTHER'
+export type TestType = 'MAC' | 'NPP' | 'NPT' | 'REC' | 'OTHER'
 export type FinalStatus =
   | 'TRANSITADO(A)'
   | 'RECURSO'
@@ -98,6 +98,16 @@ export function reprov(
   return Number(score) < r.minPass
 }
 
+export function applyRec(
+  mfdVal: number | null,
+  recVal: number | null,
+  r: GradingRule = RULE
+): number | null {
+  if (mfdVal === null || mfdVal === undefined || Number.isNaN(mfdVal)) return null
+  if (recVal === null || recVal === undefined || Number.isNaN(recVal)) return mfdVal
+  return reprov(mfdVal, r) ? recVal : mfdVal
+}
+
 export function remedial(
   scores: Array<number | null | undefined>,
   r: GradingRule = RULE
@@ -113,7 +123,8 @@ export function remedial(
 export function result(
   scores: Array<number | null | undefined>,
   r: GradingRule = RULE,
-  expectedCount = 0
+  expectedCount = 0,
+  pendingRec?: number
 ): FinalStatus {
   const valid = scores.filter(
     (n): n is number => n !== null && n !== undefined && !Number.isNaN(n)
@@ -126,6 +137,9 @@ export function result(
 
   if (bad === 0 && totalAvg >= r.minPass) return 'TRANSITADO(A)'
   if (bad >= r.minReprov) return 'NÃO TRANSITADO(A)'
-  if (remedial(valid, r)) return 'RECURSO'
+  if (remedial(valid, r)) {
+    if (pendingRec === undefined || pendingRec > 0) return 'RECURSO'
+    return 'NÃO TRANSITADO(A)'
+  }
   return 'NÃO TRANSITADO(A)'
 }
