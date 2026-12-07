@@ -50,7 +50,7 @@ onMounted(async () => {
       rolePermitionStore.list()
     ])
 
-    roleStore.roles = hideAdminRoles(roleStore.roles);
+    roleStore.roles = hideAdminRoles(roleStore.roles)
 
     if (roleStore.roles.length > 0) {
       selectedRoleId.value = roleStore.roles[0].id
@@ -68,21 +68,43 @@ const currentRole = computed(() => {
   return roleStore.roles.find((r: any) => same(r.id, selectedRoleId.value!)) || null
 })
 
-const filteredPermitions = computed(() => {
-  const q = searchQuery.value.toLowerCase()
-  return permitionStore.permitions.filter((perm: any) => {
-    if (!perm) return false
-    return !q ||
-      perm.name?.toLowerCase().includes(q) ||
-      perm.description?.toLowerCase().includes(q)
-  })
-})
+const isOriginallySaved = (permitionId: Id) => {
+  if (selectedRoleId.value == null) return false
+  const saved = originalRolePermitionMap.value[String(selectedRoleId.value)] || []
+  return saved.some(id => same(id, permitionId))
+}
 
 const isPermitionAssigned = (permitionId: Id) => {
   if (selectedRoleId.value == null) return false
   const assigned = rolePermitionMap.value[String(selectedRoleId.value)] || []
   return assigned.some(id => same(id, permitionId))
 }
+
+const filteredPermitions = computed(() => {
+  const q = searchQuery.value.toLowerCase().trim()
+
+  return permitionStore.permitions
+    .filter((perm: any) => {
+      if (!perm) return false
+      return !q ||
+        perm.name?.toLowerCase().includes(q) ||
+        perm.description?.toLowerCase().includes(q)
+    })
+    .sort((a: any, b: any) => {
+      const aSaved = isOriginallySaved(a.id) ? 1 : 0
+      const bSaved = isOriginallySaved(b.id) ? 1 : 0
+
+      // Permissões já marcadas e guardadas aparecem primeiro
+      if (aSaved !== bSaved) return bSaved - aSaved
+
+      return String(a.name || '').localeCompare(String(b.name || ''))
+    })
+})
+
+const allFilteredSelected = computed(() => {
+  if (filteredPermitions.value.length === 0) return false
+  return filteredPermitions.value.every((perm: any) => isPermitionAssigned(perm.id))
+})
 
 const togglePermition = (permitionId: Id) => {
   if (selectedRoleId.value == null) return
@@ -98,6 +120,37 @@ const togglePermition = (permitionId: Id) => {
   } else {
     rolePermitionMap.value[key] = [...currentAssigned, permitionId]
   }
+}
+
+const selectAllFiltered = () => {
+  if (selectedRoleId.value == null || !canEdit()) return
+
+  globalError.value = null
+  successMessage.value = null
+
+  const key = String(selectedRoleId.value)
+  const currentAssigned = [...(rolePermitionMap.value[key] || [])]
+
+  for (const perm of filteredPermitions.value as any[]) {
+    if (!currentAssigned.some(id => same(id, perm.id))) {
+      currentAssigned.push(perm.id)
+    }
+  }
+
+  rolePermitionMap.value[key] = currentAssigned
+}
+
+const deselectAllFiltered = () => {
+  if (selectedRoleId.value == null || !canEdit()) return
+
+  globalError.value = null
+  successMessage.value = null
+
+  const key = String(selectedRoleId.value)
+  const currentAssigned = rolePermitionMap.value[key] || []
+  const filteredIds = new Set(filteredPermitions.value.map((perm: any) => String(perm.id)))
+
+  rolePermitionMap.value[key] = currentAssigned.filter(id => !filteredIds.has(String(id)))
 }
 
 const saveChanges = async () => {
@@ -210,7 +263,7 @@ const saveChanges = async () => {
       <!-- Coluna Esquerda: Lista de Funções -->
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-xl space-y-2 lg:col-span-1 h-fit">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-3 py-2">Selecionar Função</h2>
-        
+
         <div v-if="roleStore.isLoading && !roleStore.roles.length" class="py-8 text-center text-slate-400">
           <i class="fa-solid fa-spinner animate-spin text-lg"></i>
         </div>
@@ -224,8 +277,8 @@ const saveChanges = async () => {
             @click="selectedRoleId = role.id"
             :class="[
               'w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-semibold transition-all text-left',
-              selectedRoleId === role.id 
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30' 
+              selectedRoleId === role.id
+                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
                 : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
             ]"
           >
@@ -247,6 +300,28 @@ const saveChanges = async () => {
               Permissões para: <span class="text-indigo-600 dark:text-indigo-400">{{ currentRole?.name || 'Selecione uma função' }}</span>
             </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Marque as caixas de seleção correspondentes aos acessos permitidos.</p>
+          </div>
+
+          <!-- Marcar / Desmarcar Tudo -->
+          <div v-if="selectedRoleId && canEdit()" class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              @click="selectAllFiltered"
+              :disabled="filteredPermitions.length === 0 || allFilteredSelected"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <i class="fa-solid fa-check-double"></i>
+              <span>Marcar tudo</span>
+            </button>
+            <button
+              type="button"
+              @click="deselectAllFiltered"
+              :disabled="filteredPermitions.length === 0"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <i class="fa-solid fa-xmark"></i>
+              <span>Desmarcar tudo</span>
+            </button>
           </div>
         </div>
 
@@ -292,7 +367,15 @@ const saveChanges = async () => {
                 class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
               />
               <div class="flex-1 truncate">
-                <div class="font-mono text-xs font-bold text-slate-900 dark:text-white">{{ perm.name }}</div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">{{ perm.name }}</span>
+                  <span
+                    v-if="isOriginallySaved(perm.id)"
+                    class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  >
+                    Atribuída
+                  </span>
+                </div>
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{{ perm.description || 'Sem descrição' }}</div>
               </div>
             </div>
