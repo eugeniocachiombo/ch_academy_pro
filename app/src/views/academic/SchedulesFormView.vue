@@ -69,6 +69,13 @@ const toMinutes = (timeStr: string | null | undefined): number | null => {
   return Number(match[1]) * 60 + Number(match[2])
 }
 
+const minutesToDate = (mins: number): Date => {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, mins))
+  const d = new Date()
+  d.setHours(Math.floor(clamped / 60), clamped % 60, 0, 0)
+  return d
+}
+
 const dateToTimeString = (date: Date | null | undefined): string => {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ''
   const hh = String(date.getHours()).padStart(2, '0')
@@ -79,9 +86,7 @@ const dateToTimeString = (date: Date | null | undefined): string => {
 const timeStringToDate = (timeStr: string | null | undefined): Date | null => {
   const mins = toMinutes(timeStr)
   if (mins == null) return null
-  const d = new Date()
-  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0)
-  return d
+  return minutesToDate(mins)
 }
 
 const normalizeErrors = (err: any): Record<string, string[]> => {
@@ -160,16 +165,55 @@ const selectedGroupConfig = computed(() => {
   return (scheduleStore.groupConfigs || []).find((gc: any) => gc.id === Number(form.value.groupconfig_id))
 })
 
+const periodLimits = computed(() => {
+  const period = selectedGroupConfig.value?.period
+  if (!period) return { min: '07:00', max: '19:00' }
+  return {
+    min: period.starthour || '07:00',
+    max: period.endhour || '19:00'
+  }
+})
+
+const minStartTimeDate = computed(() => timeStringToDate(periodLimits.value.min))
+const maxStartTimeDate = computed(() => timeStringToDate(periodLimits.value.max))
+const minEndTimeDate = computed(() => form.value.startTimeDate || minStartTimeDate.value)
+const maxEndTimeDate = computed(() => maxStartTimeDate.value)
+
 const sameBlockSchedules = computed(() => {
   const gcId = form.value.groupconfig_id
   const day = form.value.day_of_week
   if (!gcId || !day) return []
 
-  return (scheduleStore.schedules || []).filter((s: any) => {
+  return (scheduleStore.schedules || [])
+    .filter((s: any) => {
+      if (!s) return false
+      if (props.isEditing && form.value.id && Number(s.id) === Number(form.value.id)) return false
+      return Number(s.groupconfig_id) === Number(gcId) && s.day_of_week === day
+    })
+    .sort((a: any, b: any) => (toMinutes(a.start_time) ?? 0) - (toMinutes(b.start_time) ?? 0))
+})
+
+const teacherConflict = computed(() => {
+  const teacherId = form.value.teacher_id
+  const day = form.value.day_of_week
+  const startMin = toMinutes(dateToTimeString(form.value.startTimeDate))
+  const endMin = toMinutes(dateToTimeString(form.value.endTimeDate))
+
+  if (!teacherId || !day || startMin == null || endMin == null || endMin <= startMin) {
+    return null
+  }
+
+  return (scheduleStore.schedules || []).find((s: any) => {
     if (!s) return false
     if (props.isEditing && form.value.id && Number(s.id) === Number(form.value.id)) return false
-    return Number(s.groupconfig_id) === Number(gcId) && s.day_of_week === day
-  })
+    if (!s.teacher_id || Number(s.teacher_id) !== Number(teacherId) || s.day_of_week !== day) return false
+
+    const sStart = toMinutes(s.start_time)
+    const sEnd = toMinutes(s.end_time)
+    if (sStart == null || sEnd == null) return false
+
+    return startMin < sEnd && endMin > sStart
+  }) || null
 })
 
 const findOccupiedByStart = (startStr: string) => {
@@ -184,6 +228,56 @@ const findOccupiedByStart = (startStr: string) => {
     }
   }
   return null
+}
+
+const suggestNextFreeSlot = () => {
+  if (props.isEditing) return
+  if (!form.value.groupconfig_id || !form.value.day_of_week) return
+
+  const minMins = toMinutes(periodLimits.value.min) ?? 420
+  const maxMins = toMinutes(periodLimits.value.max) ?? 1140
+
+  const existing = sameBlockSchedules.value as any[]
+  const lastSlot = existing.length > 0 ? existing[existing.length - 1] : null
+  const lastDuration =
+    lastSlot && toMinutes(lastSlot.start_time) != null && toMinutes(lastSlot.end_time) != null
+      ? Math.max(15, toMinutes(lastSlot.end_time)! - toMinutes(lastSlot.start_time)!)
+      : 45
+
+  let candidateStart = minMins
+  for (const slot of existing) {
+    const sStart = toMinutes(slot.start_time)
+    const sEnd = toMinutes(slot.end_time)
+    if (sStart == null || sEnd == null) continue
+
+    if (candidateStart >= sStart && candidateStart < sEnd) {
+      candidateStart = sEnd
+    } else if (candidateStart < sStart && candidateStart + lastDuration > sStart) {
+      candidateStart = sEnd
+    }
+  }
+
+  if (candidateStart + lastDuration <= maxMins) {
+    form.value.startTimeDate = minutesToDate(candidateStart)
+    form.value.endTimeDate = minutesToDate(candidateStart + lastDuration)
+  } else {
+    form.value.startTimeDate = null
+    form.value.endTimeDate = null
+  }
+}
+
+const addDurationToEnd = (minutesToAdd: number) => {
+  const baseStart = form.value.startTimeDate || minStartTimeDate.value || new Date()
+  if (!form.value.startTimeDate) {
+    form.value.startTimeDate = new Date(baseStart.getTime())
+  }
+  const startMin = baseStart.getHours() * 60 + baseStart.getMinutes()
+  const maxMin = toMinutes(periodLimits.value.max) ?? 1140
+  const targetEnd = Math.min(maxMin, startMin + minutesToAdd)
+  if (targetEnd > startMin) {
+    form.value.endTimeDate = minutesToDate(targetEnd)
+    clearFieldError('end_time')
+  }
 }
 
 const validateStartTimeAvailability = () => {
@@ -236,8 +330,7 @@ watch(() => form.value.groupconfig_id, (newId) => {
   if (!props.isEditing) {
     form.value.subject_id = null
     form.value.teacher_id = null
-    form.value.startTimeDate = null
-    form.value.endTimeDate = null
+    suggestNextFreeSlot()
   }
   clearFieldError('groupconfig_id')
   validateStartTimeAvailability()
@@ -245,6 +338,9 @@ watch(() => form.value.groupconfig_id, (newId) => {
 
 watch(() => form.value.day_of_week, () => {
   clearFieldError('day_of_week')
+  if (!props.isEditing) {
+    suggestNextFreeSlot()
+  }
   validateStartTimeAvailability()
 })
 
@@ -276,6 +372,8 @@ watch(
 
     if (!props.isEditing && isMissingActiveYear.value) {
       triggerMissingActiveYearNotice()
+    } else if (!props.isEditing && form.value.groupconfig_id && !form.value.startTimeDate) {
+      suggestNextFreeSlot()
     }
   }
 )
@@ -365,23 +463,12 @@ const availableTeachers = computed(() => {
   return Array.from(map.values())
 })
 
-const periodLimits = computed(() => {
-  const period = selectedGroupConfig.value?.period
-  if (!period) return { min: '07:00', max: '19:00' }
-  return {
-    min: period.starthour || '07:00',
-    max: period.endhour || '19:00'
-  }
-})
-
-const minStartTimeDate = computed(() => timeStringToDate(periodLimits.value.min))
-const maxStartTimeDate = computed(() => timeStringToDate(periodLimits.value.max))
-const minEndTimeDate = computed(() => form.value.startTimeDate || minStartTimeDate.value)
-const maxEndTimeDate = computed(() => maxStartTimeDate.value)
-
 watch(() => form.value.subject_id, () => {
-  if (!props.isEditing) {
-    form.value.teacher_id = null
+  if (!props.isEditing && form.value.teacher_id != null) {
+    const stillValid = availableTeachers.value.some((t: any) => Number(t.id) === Number(form.value.teacher_id))
+    if (!stillValid) {
+      form.value.teacher_id = null
+    }
   }
   clearFieldError('subject_id')
   clearFieldError('teacher_id')
@@ -401,6 +488,9 @@ watch(() => props.initialData, (newData) => {
       startTimeDate: timeStringToDate((newData as any).start_time),
       endTimeDate: timeStringToDate((newData as any).end_time),
       school_id: newData.school_id ? Number(newData.school_id) : (authStore.currentUser?.school_id ? Number(authStore.currentUser.school_id) : null)
+    }
+    if (!props.isEditing && form.value.groupconfig_id && !form.value.startTimeDate) {
+      suggestNextFreeSlot()
     }
   } else {
     form.value = emptyForm()
@@ -600,7 +690,7 @@ const handleSubmit = async () => {
 
         <div>
           <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-            Professor <span class="text-red-500">*</span>
+            Professor <span class="text-[11px] font-normal text-slate-400">(opcional)</span>
           </label>
           <Select
             v-model="form.teacher_id"
@@ -608,13 +698,17 @@ const handleSubmit = async () => {
             optionLabel="name"
             optionValue="id"
             filter
+            showClear
             :disabled="!form.subject_id || isMissingActiveYear"
-            placeholder="Seleccione o professor..."
+            placeholder="Seleccione o professor (opcional)..."
             @change="clearFieldError('teacher_id')"
             class="w-full text-xs"
             :class="{ 'p-invalid': hasError('teacher_id') }"
           />
           <span v-if="hasError('teacher_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('teacher_id') }}</span>
+          <span v-if="teacherConflict" class="text-[11px] text-amber-600 dark:text-amber-400 mt-1 block font-medium">
+            Aviso: este professor já tem aula às {{ (teacherConflict as any).start_time }} - {{ (teacherConflict as any).end_time }} ({{ (teacherConflict as any).groupconfig?.name || 'outra turma' }}).
+          </span>
         </div>
 
         <div>
@@ -715,13 +809,49 @@ const handleSubmit = async () => {
                 </div>
               </template>
             </DatePicker>
+            <div class="flex items-center gap-1.5 mt-1.5">
+              <button
+                type="button"
+                :disabled="isMissingActiveYear"
+                @click="addDurationToEnd(45)"
+                class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              >
+                +45m
+              </button>
+              <button
+                type="button"
+                :disabled="isMissingActiveYear"
+                @click="addDurationToEnd(60)"
+                class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              >
+                +1h
+              </button>
+              <button
+                type="button"
+                :disabled="isMissingActiveYear"
+                @click="addDurationToEnd(90)"
+                class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-500/15 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+              >
+                +1h30
+              </button>
+            </div>
             <span v-if="hasError('end_time')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('end_time') }}</span>
           </div>
         </div>
 
         <div v-if="sameBlockSchedules.length > 0" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
-          <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-            Horários já ocupados neste bloco ({{ daysOfWeek.find(d => d.value === form.day_of_week)?.label }}):
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+              Horários já ocupados neste bloco ({{ daysOfWeek.find(d => d.value === form.day_of_week)?.label }}):
+            </span>
+            <button
+              v-if="!isEditing"
+              type="button"
+              @click="suggestNextFreeSlot"
+              class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Sugerir próxima vaga
+            </button>
           </div>
           <div class="flex flex-wrap gap-1.5">
             <span

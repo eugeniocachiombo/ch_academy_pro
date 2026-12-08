@@ -211,6 +211,11 @@ watch(selectedYearFilter, () => {
   }
 })
 
+const resetFilters = () => {
+  searchQuery.value = ''
+  selectedDay.value = 'ALL'
+}
+
 const isGroupExpanded = (key: string) => expandedGroups.value.has(key)
 
 const toggleGroup = (key: string) => {
@@ -443,9 +448,18 @@ const handleDelete = async () => {
       <p class="text-xs">A carregar horários...</p>
     </div>
 
-    <div v-else-if="groupedSchedules.length === 0" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center text-slate-400 dark:text-slate-500 shadow-xl">
-      <i class="fa-solid fa-folder-open text-2xl mb-2 opacity-40"></i>
+    <div v-else-if="groupedSchedules.length === 0" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center text-slate-400 dark:text-slate-500 shadow-xl space-y-3">
+      <i class="fa-solid fa-folder-open text-2xl opacity-40"></i>
       <p class="text-xs">Nenhum registo encontrado.</p>
+      <button
+        v-if="selectedDay !== 'ALL' || searchQuery.trim() !== ''"
+        type="button"
+        @click="resetFilters"
+        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 transition-colors"
+      >
+        <i class="fa-solid fa-rotate-left text-[11px]"></i>
+        <span>Limpar filtros</span>
+      </button>
     </div>
 
     <div v-else class="space-y-4">
