@@ -2,7 +2,7 @@ model Schedule {
   id             Int       @id @default(autoincrement())
   groupconfig_id Int
   subject_id     Int
-  teacher_id     Int
+  teacher_id     Int?
   year_id        Int
   day_of_week    DayOfWeek
   start_time     String
@@ -11,7 +11,7 @@ model Schedule {
 
   groupconfig Groupconfig @relation(fields: [groupconfig_id], references: [id], onDelete: Cascade)
   subject     Subject     @relation(fields: [subject_id], references: [id], onDelete: Cascade)
-  teacher     Teacher     @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  teacher     Teacher?     @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
   year        Year        @relation(fields: [year_id], references: [id], onDelete: Cascade)
   school      School?     @relation(fields: [school_id], references: [id])
 
