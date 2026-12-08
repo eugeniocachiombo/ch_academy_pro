@@ -9,6 +9,7 @@ import { useClassSubjectStore } from '@/stores/class-subject.store'
 import { useClasscourseStore } from '@/stores/classcourse.store'
 import { showNotification } from '@/services/general_service'
 import Select from 'primevue/select'
+import DatePicker from 'primevue/datepicker'
 
 const props = defineProps<{
   isOpen: boolean
@@ -30,18 +31,21 @@ const authStore = useAuthStore()
 const classSubjectStore = useClassSubjectStore()
 const classcourseStore = useClasscourseStore()
 
-const emptyForm = (): SchedulePayload & { id?: number } => ({
-  groupconfig_id: null,
-  subject_id: null,
-  teacher_id: null,
-  year_id: null,
+const emptyForm = () => ({
+  id: undefined as number | undefined,
+  groupconfig_id: null as number | null,
+  subject_id: null as number | null,
+  teacher_id: null as number | null,
+  year_id: null as number | null,
   day_of_week: 'MONDAY',
-  start_time: '',
-  end_time: '',
+  startTimeDate: null as Date | null,
+  endTimeDate: null as Date | null,
   school_id: authStore?.currentUser?.school_id ? Number(authStore.currentUser.school_id) : null
 })
 
-const form = ref<SchedulePayload & { id?: number }>(emptyForm())
+const form = ref(emptyForm())
+const startPickerRef = ref<any>(null)
+const endPickerRef = ref<any>(null)
 
 const fieldErrors = ref<Record<string, string[]>>({})
 const generalMessage = ref('')
@@ -57,6 +61,28 @@ const daysOfWeek = [
   { label: 'Sexta-feira', value: 'FRIDAY' },
   { label: 'Sábado', value: 'SATURDAY' }
 ]
+
+const toMinutes = (timeStr: string | null | undefined): number | null => {
+  if (!timeStr) return null
+  const match = String(timeStr).match(/^(\d{1,2}):(\d{2})/)
+  if (!match) return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
+const dateToTimeString = (date: Date | null | undefined): string => {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return ''
+  const hh = String(date.getHours()).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+const timeStringToDate = (timeStr: string | null | undefined): Date | null => {
+  const mins = toMinutes(timeStr)
+  if (mins == null) return null
+  const d = new Date()
+  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0)
+  return d
+}
 
 const normalizeErrors = (err: any): Record<string, string[]> => {
   const raw = err?.errors ?? err?.fieldErrors ?? err?.response?.data?.errors ?? err?.data?.errors ?? {}
@@ -113,6 +139,7 @@ onMounted(async () => {
   document.addEventListener('keydown', onKeydown)
   try {
     await Promise.all([
+      scheduleStore.list?.(),
       scheduleStore.fetchGroupConfigs(),
       subjectStore.list(),
       teacherocupationStore.list(),
@@ -133,6 +160,71 @@ const selectedGroupConfig = computed(() => {
   return (scheduleStore.groupConfigs || []).find((gc: any) => gc.id === Number(form.value.groupconfig_id))
 })
 
+const sameBlockSchedules = computed(() => {
+  const gcId = form.value.groupconfig_id
+  const day = form.value.day_of_week
+  if (!gcId || !day) return []
+
+  return (scheduleStore.schedules || []).filter((s: any) => {
+    if (!s) return false
+    if (props.isEditing && form.value.id && Number(s.id) === Number(form.value.id)) return false
+    return Number(s.groupconfig_id) === Number(gcId) && s.day_of_week === day
+  })
+})
+
+const findOccupiedByStart = (startStr: string) => {
+  const startMin = toMinutes(startStr)
+  if (startMin == null) return null
+
+  for (const s of sameBlockSchedules.value as any[]) {
+    const occStart = toMinutes(s.start_time)
+    const occEnd = toMinutes(s.end_time)
+    if (occStart != null && occEnd != null && startMin >= occStart && startMin < occEnd) {
+      return s
+    }
+  }
+  return null
+}
+
+const validateStartTimeAvailability = () => {
+  const startStr = dateToTimeString(form.value.startTimeDate)
+  if (!startStr) return
+
+  const occupied = findOccupiedByStart(startStr)
+  if (occupied) {
+    fieldErrors.value = {
+      ...fieldErrors.value,
+      start_time: [
+        `A hora de início (${startStr}) já está ocupada neste bloco (${occupied.start_time} - ${occupied.end_time}${occupied.subject?.name ? ' · ' + occupied.subject.name : ''}).`
+      ]
+    }
+  } else {
+    clearFieldError('start_time')
+  }
+}
+
+const applyStartTime = () => {
+  if (!form.value.startTimeDate) {
+    form.value.startTimeDate = new Date()
+  } else {
+    form.value.startTimeDate = new Date(form.value.startTimeDate.getTime())
+  }
+  validateStartTimeAvailability()
+  startPickerRef.value?.hide?.()
+}
+
+const applyEndTime = () => {
+  if (!form.value.endTimeDate) {
+    form.value.endTimeDate = form.value.startTimeDate
+      ? new Date(form.value.startTimeDate.getTime())
+      : new Date()
+  } else {
+    form.value.endTimeDate = new Date(form.value.endTimeDate.getTime())
+  }
+  clearFieldError('end_time')
+  endPickerRef.value?.hide?.()
+}
+
 watch(() => form.value.groupconfig_id, (newId) => {
   if (newId) {
     const gc = (scheduleStore.groupConfigs || []).find((item: any) => item.id === Number(newId))
@@ -144,10 +236,24 @@ watch(() => form.value.groupconfig_id, (newId) => {
   if (!props.isEditing) {
     form.value.subject_id = null
     form.value.teacher_id = null
-    form.value.start_time = ''
-    form.value.end_time = ''
+    form.value.startTimeDate = null
+    form.value.endTimeDate = null
   }
   clearFieldError('groupconfig_id')
+  validateStartTimeAvailability()
+})
+
+watch(() => form.value.day_of_week, () => {
+  clearFieldError('day_of_week')
+  validateStartTimeAvailability()
+})
+
+watch(() => form.value.startTimeDate, () => {
+  validateStartTimeAvailability()
+})
+
+watch(() => form.value.endTimeDate, () => {
+  clearFieldError('end_time')
 })
 
 watch(
@@ -161,6 +267,7 @@ watch(
     notifiedMissingActiveYear.value = false
 
     await Promise.all([
+      !scheduleStore.schedules?.length && scheduleStore.list ? scheduleStore.list().catch(() => {}) : Promise.resolve(),
       !yearStore.years?.length && yearStore.list ? yearStore.list().catch(() => {}) : Promise.resolve(),
       !classSubjectStore.classSubjects?.length ? classSubjectStore.list().catch(() => {}) : Promise.resolve(),
       !classcourseStore.classcourses?.length ? classcourseStore.list().catch(() => {}) : Promise.resolve(),
@@ -267,6 +374,11 @@ const periodLimits = computed(() => {
   }
 })
 
+const minStartTimeDate = computed(() => timeStringToDate(periodLimits.value.min))
+const maxStartTimeDate = computed(() => timeStringToDate(periodLimits.value.max))
+const minEndTimeDate = computed(() => form.value.startTimeDate || minStartTimeDate.value)
+const maxEndTimeDate = computed(() => maxStartTimeDate.value)
+
 watch(() => form.value.subject_id, () => {
   if (!props.isEditing) {
     form.value.teacher_id = null
@@ -281,10 +393,13 @@ watch(() => props.initialData, (newData) => {
     form.value = {
       ...base,
       ...newData,
+      id: newData.id,
       groupconfig_id: newData.groupconfig_id ? Number(newData.groupconfig_id) : null,
       subject_id: newData.subject_id ? Number(newData.subject_id) : null,
       teacher_id: newData.teacher_id ? Number(newData.teacher_id) : null,
       year_id: newData.year_id ? Number(newData.year_id) : null,
+      startTimeDate: timeStringToDate((newData as any).start_time),
+      endTimeDate: timeStringToDate((newData as any).end_time),
       school_id: newData.school_id ? Number(newData.school_id) : (authStore.currentUser?.school_id ? Number(authStore.currentUser.school_id) : null)
     }
   } else {
@@ -316,6 +431,36 @@ const handleSubmit = async () => {
     return
   }
 
+  const startStr = dateToTimeString(form.value.startTimeDate)
+  const endStr = dateToTimeString(form.value.endTimeDate)
+
+  if (!startStr) {
+    fieldErrors.value = { ...fieldErrors.value, start_time: ['A hora de início é obrigatória.'] }
+  } else {
+    const occupied = findOccupiedByStart(startStr)
+    if (occupied) {
+      fieldErrors.value = {
+        ...fieldErrors.value,
+        start_time: [
+          `A hora de início (${startStr}) já está ocupada neste bloco (${occupied.start_time} - ${occupied.end_time}).`
+        ]
+      }
+    }
+  }
+
+  if (!endStr) {
+    fieldErrors.value = { ...fieldErrors.value, end_time: ['A hora de término é obrigatória.'] }
+  } else if (startStr && toMinutes(endStr)! <= toMinutes(startStr)!) {
+    fieldErrors.value = { ...fieldErrors.value, end_time: ['A hora de término deve ser maior que a hora de início.'] }
+  }
+
+  if (Object.keys(fieldErrors.value).length > 0) {
+    generalMessage.value = 'Verifique os campos inválidos antes de guardar.'
+    showNotification(generalMessage.value, 'error')
+    await scrollToFirstError()
+    return
+  }
+
   internalLoading.value = true
 
   try {
@@ -325,8 +470,8 @@ const handleSubmit = async () => {
       teacher_id: form.value.teacher_id ? Number(form.value.teacher_id) : null,
       year_id: form.value.year_id ? Number(form.value.year_id) : null,
       day_of_week: form.value.day_of_week,
-      start_time: form.value.start_time,
-      end_time: form.value.end_time,
+      start_time: startStr,
+      end_time: endStr,
       school_id: form.value.school_id ? Number(form.value.school_id) : (authStore.currentUser?.school_id ? Number(authStore.currentUser?.school_id) : null)
     }
 
@@ -350,15 +495,15 @@ const handleSubmit = async () => {
 <template>
   <div
     v-if="isOpen"
-    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md animate-fade-in"
+    class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75"
     role="dialog"
     aria-modal="true"
   >
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
-      <div class="flex items-center justify-between px-6 py-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 shrink-0">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/50 shrink-0">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
-            <i class="fa-solid fa-clock"></i>
+          <div class="w-9 h-9 rounded-xl bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-indigo-600 dark:text-indigo-400">
+            <i class="fa-solid fa-clock text-sm"></i>
           </div>
           <div>
             <h3 class="font-bold text-slate-900 dark:text-white text-base">{{ isEditing ? 'Editar Horário' : 'Novo Horário' }}</h3>
@@ -372,13 +517,13 @@ const handleSubmit = async () => {
           @click="$emit('close')"
           title="Fechar (Esc)"
           aria-label="Fechar"
-          class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/50 text-slate-500 flex items-center justify-center transition-colors"
+          class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800/60 text-slate-500 flex items-center justify-center transition-colors"
         >
           <i class="fa-solid fa-xmark text-sm"></i>
         </button>
       </div>
 
-      <form ref="formRef" @submit.prevent="handleSubmit" class="p-6 space-y-4 overflow-y-auto flex-1" novalidate>
+      <form ref="formRef" @submit.prevent="handleSubmit" class="p-5 space-y-4 overflow-y-auto flex-1" novalidate>
         <div
           v-if="isMissingActiveYear"
           class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5"
@@ -390,13 +535,13 @@ const handleSubmit = async () => {
           </div>
         </div>
 
-        <div v-if="generalMessage && !Object.keys(fieldErrors || {}).length" class="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-start gap-3">
+        <div v-if="generalMessage && !Object.keys(fieldErrors || {}).length" class="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 dark:text-red-400 text-xs flex items-start gap-3">
           <i class="fa-solid fa-triangle-exclamation text-base mt-0.5 flex-shrink-0"></i>
           <span>{{ generalMessage }}</span>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Turma Config <span class="text-red-500">*</span>
           </label>
           <Select
@@ -408,10 +553,10 @@ const handleSubmit = async () => {
             :disabled="isMissingActiveYear"
             placeholder="Seleccione a turma config..."
             @change="clearFieldError('groupconfig_id')"
-            class="w-full"
+            class="w-full text-xs"
             :class="{ 'p-invalid': hasError('groupconfig_id') }"
           />
-          <span v-if="hasError('groupconfig_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('groupconfig_id') }}</span>
+          <span v-if="hasError('groupconfig_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('groupconfig_id') }}</span>
         </div>
 
         <div v-if="selectedGroupConfig" class="grid grid-cols-2 gap-3 p-3 bg-slate-50 dark:bg-slate-950/40 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
@@ -435,7 +580,7 @@ const handleSubmit = async () => {
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Disciplina <span class="text-red-500">*</span>
           </label>
           <Select
@@ -447,14 +592,14 @@ const handleSubmit = async () => {
             :disabled="!form.groupconfig_id || isMissingActiveYear"
             placeholder="Seleccione a disciplina..."
             @change="clearFieldError('subject_id')"
-            class="w-full"
+            class="w-full text-xs"
             :class="{ 'p-invalid': hasError('subject_id') }"
           />
-          <span v-if="hasError('subject_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('subject_id') }}</span>
+          <span v-if="hasError('subject_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('subject_id') }}</span>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Professor <span class="text-red-500">*</span>
           </label>
           <Select
@@ -466,14 +611,14 @@ const handleSubmit = async () => {
             :disabled="!form.subject_id || isMissingActiveYear"
             placeholder="Seleccione o professor..."
             @change="clearFieldError('teacher_id')"
-            class="w-full"
+            class="w-full text-xs"
             :class="{ 'p-invalid': hasError('teacher_id') }"
           />
-          <span v-if="hasError('teacher_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('teacher_id') }}</span>
+          <span v-if="hasError('teacher_id')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('teacher_id') }}</span>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
             Dia da Semana <span class="text-red-500">*</span>
           </label>
           <Select
@@ -484,55 +629,112 @@ const handleSubmit = async () => {
             :disabled="isMissingActiveYear"
             placeholder="Seleccione o dia..."
             @change="clearFieldError('day_of_week')"
-            class="w-full"
+            class="w-full text-xs"
             :class="{ 'p-invalid': hasError('day_of_week') }"
           />
-          <span v-if="hasError('day_of_week')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('day_of_week') }}</span>
+          <span v-if="hasError('day_of_week')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('day_of_week') }}</span>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Hora de Início <span class="text-red-500">*</span>
             </label>
-            <input
-              v-model="form.start_time"
-              @input="clearFieldError('start_time')"
-              type="time"
+            <DatePicker
+              ref="startPickerRef"
+              v-model="form.startTimeDate"
+              timeOnly
+              hourFormat="24"
+              :minDate="minStartTimeDate ?? undefined"
+              :maxDate="maxStartTimeDate ?? undefined"
               :disabled="isMissingActiveYear"
-              :min="periodLimits.min"
-              :max="periodLimits.max"
+              :invalid="hasError('start_time')"
+              aria-label="Hora de Início"
               :aria-invalid="hasError('start_time')"
-              :class="[
-                'w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-2 transition-all disabled:opacity-60',
-                hasError('start_time') ? 'border-red-500 focus:ring-red-500/20' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/20'
-              ]"
-            />
-            <span v-if="hasError('start_time')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('start_time') }}</span>
+              placeholder="HH:mm"
+              class="w-full text-xs"
+              inputClass="w-full text-xs"
+            >
+              <template #footer>
+                <div class="flex items-center justify-end gap-2 pt-2 mt-2 border-t border-slate-200 dark:border-slate-800 px-2 pb-1">
+                  <button
+                    type="button"
+                    @click="startPickerRef?.hide?.()"
+                    class="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Fechar
+                  </button>
+                  <button
+                    type="button"
+                    @click="applyStartTime"
+                    class="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </template>
+            </DatePicker>
+            <span v-if="hasError('start_time')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('start_time') }}</span>
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Hora de Término <span class="text-red-500">*</span>
             </label>
-            <input
-              v-model="form.end_time"
-              @input="clearFieldError('end_time')"
-              type="time"
+            <DatePicker
+              ref="endPickerRef"
+              v-model="form.endTimeDate"
+              timeOnly
+              hourFormat="24"
+              :minDate="minEndTimeDate ?? undefined"
+              :maxDate="maxEndTimeDate ?? undefined"
               :disabled="isMissingActiveYear"
-              :min="form.start_time || periodLimits.min"
-              :max="periodLimits.max"
+              :invalid="hasError('end_time')"
+              aria-label="Hora de Término"
               :aria-invalid="hasError('end_time')"
-              :class="[
-                'w-full bg-slate-50 dark:bg-slate-950 border rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-slate-200 focus:outline-none focus:ring-2 transition-all disabled:opacity-60',
-                hasError('end_time') ? 'border-red-500 focus:ring-red-500/20' : 'border-slate-200 dark:border-slate-800 focus:border-indigo-500 focus:ring-indigo-500/20'
-              ]"
-            />
-            <span v-if="hasError('end_time')" class="text-[11px] text-red-600 dark:text-red-400 mt-1.5 block font-medium">{{ getFieldError('end_time') }}</span>
+              placeholder="HH:mm"
+              class="w-full text-xs"
+              inputClass="w-full text-xs"
+            >
+              <template #footer>
+                <div class="flex items-center justify-end gap-2 pt-2 mt-2 border-t border-slate-200 dark:border-slate-800 px-2 pb-1">
+                  <button
+                    type="button"
+                    @click="endPickerRef?.hide?.()"
+                    class="px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    Fechar
+                  </button>
+                  <button
+                    type="button"
+                    @click="applyEndTime"
+                    class="px-3 py-1 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white"
+                  >
+                    Aplicar
+                  </button>
+                </div>
+              </template>
+            </DatePicker>
+            <span v-if="hasError('end_time')" class="text-[11px] text-red-600 dark:text-red-400 mt-1 block font-medium">{{ getFieldError('end_time') }}</span>
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-3 pt-5 border-t border-slate-200 dark:border-slate-800 shrink-0">
+        <div v-if="sameBlockSchedules.length > 0" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800">
+          <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
+            Horários já ocupados neste bloco ({{ daysOfWeek.find(d => d.value === form.day_of_week)?.label }}):
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span
+              v-for="occ in (sameBlockSchedules as any)"
+              :key="occ.id"
+              class="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium"
+            >
+              {{ occ.start_time }} - {{ occ.end_time }}{{ occ.subject?.name ? ` · ${occ.subject.name}` : '' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-800 shrink-0">
           <button
             type="button"
             @click="$emit('close')"
