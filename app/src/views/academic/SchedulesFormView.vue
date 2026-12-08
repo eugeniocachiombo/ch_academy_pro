@@ -165,6 +165,16 @@ const selectedGroupConfig = computed(() => {
   return (scheduleStore.groupConfigs || []).find((gc: any) => gc.id === Number(form.value.groupconfig_id))
 })
 
+const selectedSubjectObj = computed(() => {
+  return (subjectStore.subjects || []).find((s: any) => Number(s.id) === Number(form.value.subject_id)) || null
+})
+
+const isIntervalSubject = computed(() => {
+  const name = String(selectedSubjectObj.value?.name || '').toLowerCase()
+  const code = String(selectedSubjectObj.value?.code || '').toUpperCase()
+  return code === 'INT' || name.includes('intervalo')
+})
+
 const periodLimits = computed(() => {
   const period = selectedGroupConfig.value?.period
   if (!period) return { min: '07:00', max: '19:00' }
@@ -178,6 +188,17 @@ const minStartTimeDate = computed(() => timeStringToDate(periodLimits.value.min)
 const maxStartTimeDate = computed(() => timeStringToDate(periodLimits.value.max))
 const minEndTimeDate = computed(() => form.value.startTimeDate || minStartTimeDate.value)
 const maxEndTimeDate = computed(() => maxStartTimeDate.value)
+
+const durationLabel = computed(() => {
+  const startMin = toMinutes(dateToTimeString(form.value.startTimeDate))
+  const endMin = toMinutes(dateToTimeString(form.value.endTimeDate))
+  if (startMin == null || endMin == null || endMin <= startMin) return ''
+  const diff = endMin - startMin
+  if (diff < 60) return `${diff} min`
+  const hours = Math.floor(diff / 60)
+  const mins = diff % 60
+  return mins > 0 ? `${hours}h ${mins}min` : `${hours}h`
+})
 
 const sameBlockSchedules = computed(() => {
   const gcId = form.value.groupconfig_id
@@ -230,7 +251,7 @@ const findOccupiedByStart = (startStr: string) => {
   return null
 }
 
-const suggestNextFreeSlot = () => {
+const suggestNextFreeSlot = (customDuration?: number) => {
   if (props.isEditing) return
   if (!form.value.groupconfig_id || !form.value.day_of_week) return
 
@@ -239,10 +260,12 @@ const suggestNextFreeSlot = () => {
 
   const existing = sameBlockSchedules.value as any[]
   const lastSlot = existing.length > 0 ? existing[existing.length - 1] : null
-  const lastDuration =
+  const inferredDuration =
     lastSlot && toMinutes(lastSlot.start_time) != null && toMinutes(lastSlot.end_time) != null
       ? Math.max(15, toMinutes(lastSlot.end_time)! - toMinutes(lastSlot.start_time)!)
       : 45
+
+  const duration = customDuration ?? (isIntervalSubject.value ? 15 : inferredDuration)
 
   let candidateStart = minMins
   for (const slot of existing) {
@@ -252,14 +275,14 @@ const suggestNextFreeSlot = () => {
 
     if (candidateStart >= sStart && candidateStart < sEnd) {
       candidateStart = sEnd
-    } else if (candidateStart < sStart && candidateStart + lastDuration > sStart) {
+    } else if (candidateStart < sStart && candidateStart + duration > sStart) {
       candidateStart = sEnd
     }
   }
 
-  if (candidateStart + lastDuration <= maxMins) {
+  if (candidateStart + duration <= maxMins) {
     form.value.startTimeDate = minutesToDate(candidateStart)
-    form.value.endTimeDate = minutesToDate(candidateStart + lastDuration)
+    form.value.endTimeDate = minutesToDate(candidateStart + duration)
   } else {
     form.value.startTimeDate = null
     form.value.endTimeDate = null
@@ -469,6 +492,12 @@ watch(() => form.value.subject_id, () => {
     if (!stillValid) {
       form.value.teacher_id = null
     }
+  }
+  if (!props.isEditing && form.value.startTimeDate) {
+    const startMin = form.value.startTimeDate.getHours() * 60 + form.value.startTimeDate.getMinutes()
+    const maxMin = toMinutes(periodLimits.value.max) ?? 1140
+    const duration = isIntervalSubject.value ? 15 : 45
+    form.value.endTimeDate = minutesToDate(Math.min(maxMin, startMin + duration))
   }
   clearFieldError('subject_id')
   clearFieldError('teacher_id')
@@ -772,9 +801,14 @@ const handleSubmit = async () => {
           </div>
 
           <div>
-            <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Hora de Término <span class="text-red-500">*</span>
-            </label>
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Hora de Término <span class="text-red-500">*</span>
+              </label>
+              <span v-if="durationLabel" class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                {{ durationLabel }}
+              </span>
+            </div>
             <DatePicker
               ref="endPickerRef"
               v-model="form.endTimeDate"
@@ -809,7 +843,16 @@ const handleSubmit = async () => {
                 </div>
               </template>
             </DatePicker>
-            <div class="flex items-center gap-1.5 mt-1.5">
+            <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+              <button
+                v-if="isIntervalSubject"
+                type="button"
+                :disabled="isMissingActiveYear"
+                @click="addDurationToEnd(15)"
+                class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
+              >
+                +15m
+              </button>
               <button
                 type="button"
                 :disabled="isMissingActiveYear"
@@ -847,7 +890,7 @@ const handleSubmit = async () => {
             <button
               v-if="!isEditing"
               type="button"
-              @click="suggestNextFreeSlot"
+              @click="suggestNextFreeSlot()"
               class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               Sugerir próxima vaga

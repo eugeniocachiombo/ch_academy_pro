@@ -9,13 +9,16 @@ import { useAuthStore } from '@/stores/auth.store'
 import Select from 'primevue/select'
 
 type DayKey = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY'
-type DayFilterKey = 'ALL' | DayKey
+type DayFilterKey = 'ALL' | 'NO_SCHEDULE' | DayKey
 
 const scheduleStore = useScheduleStore()
 const yearStore = useYearStore()
 const authStore = useAuthStore()
 
 const p = (name: string) => authStore.getPermition(name)
+
+// Deixa em false para ocultar o botão de duplicar; muda para true quando quiseres reativar
+const showDuplicateButton = ref(false)
 
 const weekDays: { key: DayKey; short: string; full: string }[] = [
   { key: 'MONDAY', short: 'Seg', full: 'Segunda-feira' },
@@ -28,7 +31,8 @@ const weekDays: { key: DayKey; short: string; full: string }[] = [
 
 const dayTabs: { key: DayFilterKey; short: string; full: string }[] = [
   { key: 'ALL', short: 'Todos', full: 'Todos os dias' },
-  ...weekDays
+  ...weekDays,
+  { key: 'NO_SCHEDULE', short: 'Sem horário', full: 'Turmas sem horário' }
 ]
 
 const searchQuery = ref('')
@@ -68,30 +72,106 @@ const formatDay = (day: string) => {
   return days[day] || day
 }
 
+const formatGroupconfigPeriod = (period: any): string => {
+  if (!period) return ''
+  const name = String(period.name || '').trim()
+  const hasHoursInName = name.includes('(') || /\d{1,2}:\d{2}/.test(name)
+
+  if (hasHoursInName) return name
+
+  const hours =
+    period.starthour && period.endhour
+      ? `(${period.starthour} - ${period.endhour})`
+      : ''
+
+  return `${name} ${hours}`.trim()
+}
+
 const formatGroupconfigTitle = (gc: any, fallbackId: string) => {
   if (!gc) return `Configuração de Turma #${fallbackId}`
-  const className = gc.class?.name || gc.name || ''
-  const groupName = gc.group?.name ? `(${gc.group.name})` : ''
-  return `${className} ${groupName}`.trim() || `Configuração de Turma #${fallbackId}`
+  const baseName = gc.class?.name || gc.name || `Configuração de Turma #${fallbackId}`
+  const parts: string[] = [baseName]
+
+  if (gc.group?.name) parts.push(gc.group.name)
+  if (gc.room?.name) parts.push(gc.room.name)
+
+  const periodLabel = formatGroupconfigPeriod(gc.period)
+  if (periodLabel) parts.push(periodLabel)
+
+  return parts.join(' · ')
+}
+
+const getTeacherName = (item: any): string => {
+  return (
+    item?.teacher?.user?.person?.name ||
+    item?.teacher?.user?.name ||
+    item?.teacher?.name ||
+    ''
+  )
+}
+
+const isIntervalItem = (item: any): boolean => {
+  const name = String(item?.subject?.name || '').toLowerCase()
+  const code = String(item?.subject?.code || '').toUpperCase()
+  return code === 'INT' || name.includes('intervalo')
+}
+
+const getScheduledDaysCount = (group: { byDay: Record<DayKey, Schedule[]> }): number => {
+  return weekDays.filter(day => (group.byDay[day.key]?.length || 0) > 0).length
 }
 
 const visibleDays = computed(() => {
-  if (selectedDay.value === 'ALL') return weekDays
+  if (selectedDay.value === 'ALL' || selectedDay.value === 'NO_SCHEDULE') return weekDays
   return weekDays.filter(d => d.key === selectedDay.value)
 })
 
 const yearFilteredSchedules = computed(() => {
-  return (scheduleStore.schedules as any[]).filter((s: any) => {
-    if (!s) return false
+  const uniqueById = new Map<string, any>()
+
+  for (const s of (scheduleStore.schedules as any[])) {
+    if (!s) continue
     if (selectedYearFilter.value != null) {
       const scheduleYearId = s.groupconfig?.year_id ?? s.year_id
-      if (!sameId(scheduleYearId, selectedYearFilter.value)) return false
+      if (!sameId(scheduleYearId, selectedYearFilter.value)) continue
     }
-    return true
-  })
+
+    const idKey =
+      s.id != null
+        ? String(s.id)
+        : `${s.groupconfig_id}-${s.day_of_week}-${s.start_time}-${s.end_time}-${s.subject_id}`
+    uniqueById.set(idKey, s)
+  }
+
+  return Array.from(uniqueById.values())
+})
+
+const yearFilteredGroupConfigs = computed(() => {
+  const uniqueById = new Map<string, any>()
+
+  for (const gc of (scheduleStore.groupConfigs || [])) {
+    if (!gc || gc.id == null) continue
+    if (selectedYearFilter.value != null) {
+      const gcYearId = gc.year_id ?? gc.year?.id
+      if (!sameId(gcYearId, selectedYearFilter.value)) continue
+    }
+    uniqueById.set(String(gc.id), gc)
+  }
+
+  return Array.from(uniqueById.values())
 })
 
 const totalCount = computed(() => yearFilteredSchedules.value.length)
+
+const unscheduledGroupsCount = computed(() => {
+  const scheduledGcIds = new Set(
+    yearFilteredSchedules.value
+      .map((s: any) => s.groupconfig_id ?? s.groupconfig?.id)
+      .filter((id: any) => id != null)
+      .map((id: any) => String(id))
+  )
+
+  return yearFilteredGroupConfigs.value.filter((gc: any) => !scheduledGcIds.has(String(gc.id))).length
+})
 
 const groupedSchedules = computed(() => {
   const query = searchQuery.value.toLowerCase().trim()
@@ -103,40 +183,39 @@ const groupedSchedules = computed(() => {
     title: string
     roomName: string
     periodName: string
+    hasSchedule: boolean
     items: Schedule[]
     byDay: Record<DayKey, Schedule[]>
   }>()
 
-  for (const s of yearFilteredSchedules.value) {
-    if (dayFilter !== 'ALL' && s.day_of_week !== dayFilter) {
-      continue
-    }
+  for (const gc of yearFilteredGroupConfigs.value) {
+    const gcId = gc?.id ?? null
+    if (gcId == null) continue
+    const key = String(gcId)
+    groupsMap.set(key, {
+      key,
+      groupconfigId: Number(gcId),
+      groupconfig: gc,
+      title: formatGroupconfigTitle(gc, key),
+      roomName: gc?.room?.name || '-',
+      periodName: formatGroupconfigPeriod(gc?.period) || '-',
+      hasSchedule: false,
+      items: [],
+      byDay: {
+        MONDAY: [],
+        TUESDAY: [],
+        WEDNESDAY: [],
+        THURSDAY: [],
+        FRIDAY: [],
+        SATURDAY: []
+      }
+    })
+  }
 
+  for (const s of yearFilteredSchedules.value) {
     const gc = s.groupconfig || null
     const gcId = s.groupconfig_id ?? gc?.id ?? null
     const key = gcId != null ? String(gcId) : 'none'
-
-    const subjectName = s.subject?.name?.toLowerCase() || ''
-    const teacherName = s.teacher?.user?.name?.toLowerCase() || ''
-    const dayRaw = s.day_of_week?.toLowerCase() || ''
-    const dayPt = formatDay(s.day_of_week)?.toLowerCase() || ''
-    const className = gc?.class?.name?.toLowerCase() || gc?.name?.toLowerCase() || ''
-    const groupName = gc?.group?.name?.toLowerCase() || ''
-    const roomName = gc?.room?.name?.toLowerCase() || ''
-    const periodName = gc?.period?.name?.toLowerCase() || ''
-
-    const matchesSearch =
-      !query ||
-      subjectName.includes(query) ||
-      teacherName.includes(query) ||
-      dayRaw.includes(query) ||
-      dayPt.includes(query) ||
-      className.includes(query) ||
-      groupName.includes(query) ||
-      roomName.includes(query) ||
-      periodName.includes(query)
-
-    if (!matchesSearch) continue
 
     if (!groupsMap.has(key)) {
       groupsMap.set(key, {
@@ -145,7 +224,8 @@ const groupedSchedules = computed(() => {
         groupconfig: gc,
         title: formatGroupconfigTitle(gc, key),
         roomName: gc?.room?.name || '-',
-        periodName: gc?.period?.name || '-',
+        periodName: formatGroupconfigPeriod(gc?.period) || '-',
+        hasSchedule: false,
         items: [],
         byDay: {
           MONDAY: [],
@@ -159,15 +239,89 @@ const groupedSchedules = computed(() => {
     }
 
     const group = groupsMap.get(key)!
-    group.items.push(s)
+    group.hasSchedule = true
 
-    const dKey = s.day_of_week as DayKey
-    if (group.byDay[dKey]) {
-      group.byDay[dKey].push(s)
+    if (dayFilter !== 'ALL' && dayFilter !== 'NO_SCHEDULE' && s.day_of_week !== dayFilter) {
+      continue
+    }
+
+    const itemId = s.id != null ? String(s.id) : null
+    const alreadyInGroup = itemId ? group.items.some((existing: any) => String(existing.id) === itemId) : false
+
+    if (!alreadyInGroup) {
+      group.items.push(s)
+      const dKey = s.day_of_week as DayKey
+      if (group.byDay[dKey]) {
+        const alreadyInDay = itemId ? group.byDay[dKey].some((existing: any) => String(existing.id) === itemId) : false
+        if (!alreadyInDay) {
+          group.byDay[dKey].push(s)
+        }
+      }
     }
   }
 
   return Array.from(groupsMap.values())
+    .filter(group => {
+      if (dayFilter === 'NO_SCHEDULE' && group.hasSchedule) {
+        return false
+      }
+
+      const gc = group.groupconfig
+      const className = gc?.class?.name?.toLowerCase() || gc?.name?.toLowerCase() || ''
+      const groupName = gc?.group?.name?.toLowerCase() || ''
+      const roomName = group.roomName.toLowerCase()
+      const periodName = group.periodName.toLowerCase()
+      const statusLabel = group.hasSchedule ? 'com horario' : 'sem horario'
+
+      const groupMatchesSearch =
+        !query ||
+        group.title.toLowerCase().includes(query) ||
+        className.includes(query) ||
+        groupName.includes(query) ||
+        roomName.includes(query) ||
+        periodName.includes(query) ||
+        statusLabel.includes(query)
+
+      if (!query) return true
+
+      if (dayFilter === 'NO_SCHEDULE') {
+        return groupMatchesSearch
+      }
+
+      const matchingItems = group.items.filter((s: any) => {
+        const subjectName = s.subject?.name?.toLowerCase() || ''
+        const teacherName = getTeacherName(s).toLowerCase()
+        const dayRaw = s.day_of_week?.toLowerCase() || ''
+        const dayPt = formatDay(s.day_of_week)?.toLowerCase() || ''
+        return (
+          subjectName.includes(query) ||
+          teacherName.includes(query) ||
+          dayRaw.includes(query) ||
+          dayPt.includes(query)
+        )
+      })
+
+      if (matchingItems.length > 0) {
+        group.items = matchingItems
+        group.byDay = {
+          MONDAY: [],
+          TUESDAY: [],
+          WEDNESDAY: [],
+          THURSDAY: [],
+          FRIDAY: [],
+          SATURDAY: []
+        }
+        for (const s of matchingItems) {
+          const dKey = s.day_of_week as DayKey
+          if (group.byDay[dKey]) {
+            group.byDay[dKey].push(s)
+          }
+        }
+        return true
+      }
+
+      return groupMatchesSearch && group.items.length === 0
+    })
     .map(group => {
       const sortedByDay = { ...group.byDay }
       for (const d of weekDays) {
@@ -180,8 +334,16 @@ const groupedSchedules = computed(() => {
         byDay: sortedByDay
       }
     })
-    .sort((a, b) => a.title.localeCompare(b.title, 'pt-PT'))
+    .sort((a, b) => {
+      if (!a.hasSchedule && b.hasSchedule) return -1
+      if (a.hasSchedule && !b.hasSchedule) return 1
+      return a.title.localeCompare(b.title, 'pt-PT')
+    })
 })
+
+const filteredSchedulesCount = computed(() =>
+  groupedSchedules.value.reduce((acc, g) => acc + g.items.length, 0)
+)
 
 const collapseAllGroups = () => {
   expandedGroups.value = new Set()
@@ -245,6 +407,7 @@ onMounted(async () => {
   try {
     await Promise.all([
       scheduleStore.list(),
+      scheduleStore.fetchGroupConfigs(),
       yearStore.list()
     ])
     selectedYearFilter.value = getCurrentYearId()
@@ -264,10 +427,28 @@ const openCreateModal = (
     groupconfig_id: groupconfigId,
     subject_id: null,
     teacher_id: null,
-    day_of_week: dayOfWeek || (selectedDay.value !== 'ALL' ? selectedDay.value : 'MONDAY'),
+    year_id: selectedYearFilter.value ?? getCurrentYearId(),
+    day_of_week: dayOfWeek || (selectedDay.value !== 'ALL' && selectedDay.value !== 'NO_SCHEDULE' ? selectedDay.value : 'MONDAY'),
     start_time: '',
     end_time: '',
     school_id: schoolId
+  }
+  isModalOpen.value = true
+}
+
+const openDuplicateModal = (schedule: any) => {
+  if (!p('schedules.create')) return
+  isEditing.value = false
+  selectedSchedule.value = null
+  formData.value = {
+    groupconfig_id: schedule.groupconfig_id ?? schedule.groupconfig?.id ?? null,
+    subject_id: schedule.subject_id ?? schedule.subject?.id ?? null,
+    teacher_id: schedule.teacher_id ?? schedule.teacher?.id ?? null,
+    year_id: schedule.year_id ?? schedule.groupconfig?.year_id ?? schedule.groupconfig?.year?.id ?? null,
+    day_of_week: schedule.day_of_week || 'MONDAY',
+    start_time: schedule.start_time || '',
+    end_time: schedule.end_time || '',
+    school_id: schedule.school_id ?? schedule.groupconfig?.school_id ?? null
   }
   isModalOpen.value = true
 }
@@ -281,6 +462,7 @@ const openEditModal = (schedule: Schedule) => {
     groupconfig_id: schedule.groupconfig_id,
     subject_id: schedule.subject_id,
     teacher_id: schedule.teacher_id,
+    year_id: (schedule as any).year_id ?? (schedule as any).groupconfig?.year_id ?? null,
     day_of_week: schedule.day_of_week,
     start_time: schedule.start_time,
     end_time: schedule.end_time,
@@ -297,7 +479,10 @@ const closeModal = () => {
 }
 
 const handleSaved = async () => {
-  await scheduleStore.list()
+  await Promise.all([
+    scheduleStore.list(),
+    scheduleStore.fetchGroupConfigs()
+  ])
   if (selectedDay.value !== 'ALL' || searchQuery.value.trim() !== '') {
     expandMatchingGroups()
   } else {
@@ -376,7 +561,7 @@ const handleDelete = async () => {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
       <div class="p-5 rounded-2xl border bg-indigo-600/10 border-indigo-500/50 shadow-lg">
         <div class="flex items-center justify-between">
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total de Horários</span>
@@ -384,18 +569,63 @@ const handleDelete = async () => {
             <i class="fa-solid fa-clock text-sm"></i>
           </div>
         </div>
-        <div class="text-2xl font-bold text-slate-900 dark:text-white mt-3">{{ totalCount }}</div>
+        <div class="flex items-baseline gap-2 mt-3">
+          <span class="text-2xl font-bold text-slate-900 dark:text-white">{{ filteredSchedulesCount }}</span>
+          <span v-if="filteredSchedulesCount !== totalCount" class="text-xs text-slate-500 dark:text-slate-400">
+            de {{ totalCount }} no ano
+          </span>
+        </div>
       </div>
 
       <div class="p-5 rounded-2xl border bg-indigo-600/10 border-indigo-500/50 shadow-lg">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Turmas com Horário</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Turmas Listadas</span>
           <div class="w-9 h-9 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
             <i class="fa-solid fa-layer-group text-sm"></i>
           </div>
         </div>
         <div class="text-2xl font-bold text-slate-900 dark:text-white mt-3">{{ groupedSchedules.length }}</div>
       </div>
+
+      <button
+        type="button"
+        @click="selectedDay = selectedDay === 'NO_SCHEDULE' ? 'ALL' : 'NO_SCHEDULE'"
+        :class="[
+          'p-5 rounded-2xl border shadow-lg text-left transition-all',
+          unscheduledGroupsCount > 0
+            ? 'bg-amber-500/10 border-amber-500/50 hover:bg-amber-500/15'
+            : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+        ]"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">Turmas Sem Horário</span>
+          <div
+            :class="[
+              'w-9 h-9 rounded-xl flex items-center justify-center',
+              unscheduledGroupsCount > 0
+                ? 'bg-amber-500/20 text-amber-600 dark:text-amber-400'
+                : 'bg-slate-200/70 dark:bg-slate-800 text-slate-500'
+            ]"
+          >
+            <i class="fa-solid fa-calendar-xmark text-sm"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline justify-between gap-2 mt-3">
+          <span
+            :class="[
+              'text-2xl font-bold',
+              unscheduledGroupsCount > 0
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-slate-900 dark:text-white'
+            ]"
+          >
+            {{ unscheduledGroupsCount }}
+          </span>
+          <span v-if="unscheduledGroupsCount > 0" class="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+            {{ selectedDay === 'NO_SCHEDULE' ? 'A filtrar' : 'Clique para filtrar' }}
+          </span>
+        </div>
+      </button>
     </div>
 
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-xl space-y-4">
@@ -410,11 +640,21 @@ const handleDelete = async () => {
             :class="[
               'px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 border',
               selectedDay === tab.key
-                ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
-                : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                ? tab.key === 'NO_SCHEDULE'
+                  ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20'
+                  : 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20'
+                : tab.key === 'NO_SCHEDULE' && unscheduledGroupsCount > 0
+                  ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/40 hover:bg-amber-500/20'
+                  : 'bg-slate-50 dark:bg-slate-950 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800/70'
             ]"
           >
-            {{ tab.short }}
+            <span>{{ tab.short }}</span>
+            <span
+              v-if="tab.key === 'NO_SCHEDULE' && unscheduledGroupsCount > 0"
+              class="ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] bg-black/15 dark:bg-white/15"
+            >
+              {{ unscheduledGroupsCount }}
+            </span>
           </button>
         </div>
 
@@ -443,7 +683,7 @@ const handleDelete = async () => {
       </div>
     </div>
 
-    <div v-if="scheduleStore.isLoading && !scheduleStore.schedules.length" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center text-slate-400 shadow-xl">
+    <div v-if="(scheduleStore.isLoading && !scheduleStore.schedules.length)" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-12 text-center text-slate-400 shadow-xl">
       <i class="fa-solid fa-spinner animate-spin text-2xl mb-2"></i>
       <p class="text-xs">A carregar horários...</p>
     </div>
@@ -466,35 +706,72 @@ const handleDelete = async () => {
       <div
         v-for="group in groupedSchedules"
         :key="group.key"
-        class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl overflow-hidden"
+        :class="[
+          'bg-white dark:bg-slate-900 border rounded-3xl shadow-xl overflow-hidden',
+          !group.hasSchedule
+            ? 'border-amber-500/50 dark:border-amber-500/40'
+            : 'border-slate-200 dark:border-slate-800'
+        ]"
       >
         <div
           :class="[
-            'px-5 py-3.5 bg-slate-50 dark:bg-slate-950/40 flex items-center justify-between gap-3',
+            'px-5 py-3.5 flex items-center justify-between gap-3 flex-wrap',
+            !group.hasSchedule
+              ? 'bg-amber-500/10 dark:bg-amber-500/10'
+              : 'bg-slate-50 dark:bg-slate-950/40',
             isGroupExpanded(group.key) ? 'border-b border-slate-200 dark:border-slate-800' : ''
           ]"
         >
           <div class="flex items-center gap-2.5 min-w-0 flex-wrap">
-            <span class="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
-              <i class="fa-solid fa-users-rectangle text-xs"></i>
+            <span
+              :class="[
+                'w-7 h-7 rounded-lg flex items-center justify-center shrink-0',
+                !group.hasSchedule
+                  ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                  : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
+              ]"
+            >
+              <i :class="['fa-solid text-xs', !group.hasSchedule ? 'fa-triangle-exclamation' : 'fa-users-rectangle']"></i>
             </span>
-            <span class="font-bold text-slate-900 dark:text-white text-sm truncate">
+            <span class="font-bold text-slate-900 dark:text-white text-sm">
               {{ group.title }}
             </span>
-            <span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
-              {{ group.items.length }} {{ group.items.length === 1 ? 'horário' : 'horários' }}
+
+            <span
+              v-if="!group.hasSchedule"
+              class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-500/30"
+            >
+              Sem horário
+            </span>
+            <span
+              v-else
+              class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+            >
+              {{ getScheduledDaysCount(group) }} {{ getScheduledDaysCount(group) === 1 ? 'dia de aula' : 'dias de aulas' }}
             </span>
           </div>
 
-          <button
-            type="button"
-            @click="toggleGroup(group.key)"
-            :aria-expanded="isGroupExpanded(group.key)"
-            class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <i :class="['fa-solid text-xs', isGroupExpanded(group.key) ? 'fa-chevron-up' : 'fa-chevron-down']"></i>
-            <span>{{ isGroupExpanded(group.key) ? 'Ocultar' : 'Expandir' }}</span>
-          </button>
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              v-if="!group.hasSchedule && p('schedules.create') && group.groupconfigId != null"
+              type="button"
+              @click="openCreateModal(group.groupconfigId, group.groupconfig?.school_id ?? null)"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-colors"
+            >
+              <i class="fa-solid fa-plus text-[11px]"></i>
+              <span>Criar horário</span>
+            </button>
+
+            <button
+              type="button"
+              @click="toggleGroup(group.key)"
+              :aria-expanded="isGroupExpanded(group.key)"
+              class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <i :class="['fa-solid text-xs', isGroupExpanded(group.key) ? 'fa-chevron-up' : 'fa-chevron-down']"></i>
+              <span>{{ isGroupExpanded(group.key) ? 'Ocultar' : 'Expandir' }}</span>
+            </button>
+          </div>
         </div>
 
         <div v-show="isGroupExpanded(group.key)" class="overflow-x-auto">
@@ -554,13 +831,34 @@ const handleDelete = async () => {
                     <div
                       v-for="item in (group.byDay[day.key] as any)"
                       :key="item.id"
-                      class="p-2.5 rounded-2xl border border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-500/10 space-y-1"
+                      :class="[
+                        'p-2.5 rounded-2xl border space-y-1',
+                        isIntervalItem(item)
+                          ? 'border-amber-500/30 bg-amber-500/10 dark:bg-amber-500/10'
+                          : 'border-indigo-500/25 bg-indigo-500/5 dark:bg-indigo-500/10'
+                      ]"
                     >
                       <div class="flex items-center justify-between gap-1">
-                        <span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                        <span
+                          :class="[
+                            'text-[11px] font-bold',
+                            isIntervalItem(item)
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-indigo-600 dark:text-indigo-400'
+                          ]"
+                        >
                           {{ item.start_time }} - {{ item.end_time }}
                         </span>
-                        <div class="flex items-center gap-1" v-if="p('schedules.update') || p('schedules.delete')">
+                        <div class="flex items-center gap-1" v-if="(showDuplicateButton && p('schedules.create')) || p('schedules.update') || p('schedules.delete')">
+                          <button
+                            v-if="showDuplicateButton && p('schedules.create')"
+                            type="button"
+                            @click="openDuplicateModal(item)"
+                            title="Duplicar horário"
+                            class="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                          >
+                            <i class="fa-solid fa-copy text-[10px]"></i>
+                          </button>
                           <button
                             v-if="p('schedules.update')"
                             type="button"
@@ -586,8 +884,8 @@ const handleDelete = async () => {
                         {{ item.subject?.name || '-' }}
                       </div>
 
-                      <div class="text-[11px] text-slate-600 dark:text-slate-400 truncate">
-                        {{ item.teacher?.user?.name || '-' }}
+                      <div v-if="!isIntervalItem(item) && getTeacherName(item)" class="text-[11px] text-slate-600 dark:text-slate-400 truncate">
+                        {{ getTeacherName(item) }}
                       </div>
                     </div>
 
