@@ -368,7 +368,7 @@ const saveChanges = async () => {
               />
               <div class="flex-1 truncate">
                 <div class="flex items-center gap-2">
-                  <span class="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">{{ perm.name }}</span>
+                  <span class="font-mono text-xs font-bold text-slate-900 dark:text-white truncate" style="text-transform: capitalize;">{{ perm.description || 'Sem descrição' }}</span>
                   <span
                     v-if="isOriginallySaved(perm.id)"
                     class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
@@ -376,7 +376,7 @@ const saveChanges = async () => {
                     Atribuída
                   </span>
                 </div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{{ perm.description || 'Sem descrição' }}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{{ perm.name || 'Sem nome' }}</div>
               </div>
             </div>
           </div>
