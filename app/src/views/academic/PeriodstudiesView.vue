@@ -7,6 +7,7 @@ import {
 } from '@/stores/periodstudy.store'
 import { showNotification } from '@/services/general_service'
 import PeriodstudiesFormView from './PeriodstudiesFormView.vue'
+import ConfirmAcceptModal from '@/components/shared/ConfirmAcceptModal.vue'
 import ConfirmDeleteModal from '@/components/shared/ConfirmDeleteModal.vue'
 import { useAuthStore } from '@/stores/auth.store'
 
@@ -24,11 +25,14 @@ const isEditing = ref(false)
 const selectedPeriodstudy = ref<Periodstudy | null>(null)
 const formData = ref<(PeriodstudyPayload & { id?: number }) | null>(null)
 
+const isToggleModalOpen = ref(false)
+const periodstudyToToggle = ref<Periodstudy | null>(null)
+const isToggling = ref(false)
+
 const isDeleteModalOpen = ref(false)
 const periodstudyToDeleteId = ref<number | null>(null)
 const periodstudyToDeleteName = ref('')
 const isDeleting = ref(false)
-const togglingId = ref<number | null>(null)
 
 onMounted(async () => {
   try {
@@ -52,13 +56,28 @@ const filteredPeriodstudies = computed(() => {
 
 const canModify = (item: Periodstudy) => item.editable !== false
 
-const toggleCurrent = async (periodstudy: Periodstudy) => {
-  if (!p('periodstudies.update') || togglingId.value === periodstudy.id) return
-  togglingId.value = periodstudy.id
+const confirmToggleCurrent = (periodstudy: Periodstudy) => {
+  if (!p('periodstudies.update') || isToggling.value) return
+  periodstudyToToggle.value = periodstudy
+  isToggleModalOpen.value = true
+}
+
+const closeToggleModal = () => {
+  if (isToggling.value) return
+  isToggleModalOpen.value = false
+  periodstudyToToggle.value = null
+}
+
+const handleConfirmToggleCurrent = async () => {
+  if (!periodstudyToToggle.value || !p('periodstudies.update') || isToggling.value) return
+  const target = periodstudyToToggle.value
+  isToggling.value = true
   try {
-    const nextState = !periodstudy.isCurrent
-    await periodstudyStore.update(periodstudy.id, { isCurrent: nextState })
+    const nextState = !target.isCurrent
+    await periodstudyStore.update(target.id, { isCurrent: nextState })
     await periodstudyStore.list()
+    isToggleModalOpen.value = false
+    periodstudyToToggle.value = null
     showNotification(
       nextState ? 'Trimestre activado com sucesso.' : 'Trimestre desactivado com sucesso.',
       'success'
@@ -68,7 +87,7 @@ const toggleCurrent = async (periodstudy: Periodstudy) => {
       periodstudyStore.error || err.message || 'Erro ao alterar o estado do trimestre.'
     showNotification(errorMsg, 'error')
   } finally {
-    togglingId.value = null
+    isToggling.value = false
   }
 }
 
@@ -242,8 +261,9 @@ const handleDelete = async () => {
             <div class="flex items-center gap-1.5">
               <button
                 v-if="p('periodstudies.update')"
-                @click="toggleCurrent(slotProps.data)"
-                :disabled="togglingId === slotProps.data.id"
+                type="button"
+                @click.stop="confirmToggleCurrent(slotProps.data)"
+                :disabled="isToggling && periodstudyToToggle?.id === slotProps.data.id"
                 :title="slotProps.data.isCurrent ? 'Desactivar trimestre' : 'Activar trimestre'"
                 :class="[
                   'w-8 h-8 rounded-xl flex items-center justify-center transition-colors disabled:opacity-50',
@@ -253,7 +273,7 @@ const handleDelete = async () => {
                 ]"
               >
                 <i
-                  v-if="togglingId === slotProps.data.id"
+                  v-if="isToggling && periodstudyToToggle?.id === slotProps.data.id"
                   class="fa-solid fa-spinner animate-spin text-xs"
                 ></i>
                 <i
@@ -263,7 +283,8 @@ const handleDelete = async () => {
               </button>
               <button
                 v-if="p('periodstudies.update') && canModify(slotProps.data)"
-                @click="openEditModal(slotProps.data)"
+                type="button"
+                @click.stop="openEditModal(slotProps.data)"
                 title="Editar trimestre"
                 class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
               >
@@ -271,7 +292,8 @@ const handleDelete = async () => {
               </button>
               <button
                 v-if="p('periodstudies.delete') && canModify(slotProps.data)"
-                @click="confirmDeletePeriodstudy(slotProps.data)"
+                type="button"
+                @click.stop="confirmDeletePeriodstudy(slotProps.data)"
                 title="Eliminar trimestre"
                 class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50"
               >
@@ -290,6 +312,18 @@ const handleDelete = async () => {
       :initial-data="formData"
       @close="closeModal"
       @saved="handleSaved"
+    />
+
+    <ConfirmAcceptModal
+      :is-open="isToggleModalOpen && !!periodstudyToToggle"
+      :title="periodstudyToToggle?.isCurrent ? 'Desactivar Trimestre' : 'Activar Trimestre'"
+      :message="`Tem certeza de que deseja ${periodstudyToToggle?.isCurrent ? 'desactivar' : 'activar'} o trimestre <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${periodstudyToToggle?.name || ''}&quot;</span>?`"
+      :confirm-text="periodstudyToToggle?.isCurrent ? 'Sim, desactivar' : 'Sim, activar'"
+      loading-text="A actualizar..."
+      :variant="periodstudyToToggle?.isCurrent ? 'amber' : 'emerald'"
+      :is-loading="isToggling"
+      @close="closeToggleModal"
+      @confirm="handleConfirmToggleCurrent"
     />
 
     <ConfirmDeleteModal
