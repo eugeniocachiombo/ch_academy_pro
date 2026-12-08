@@ -4,6 +4,7 @@ import { useYearStore, type Year, type YearPayload } from '@/stores/year.store'
 import { showNotification } from '@/services/general_service'
 import YearsFormView from './YearsFormView.vue'
 import ConfirmDeleteModal from '@/components/shared/ConfirmDeleteModal.vue'
+import ConfirmAcceptModal from '@/components/shared/ConfirmAcceptModal.vue'
 import { useAuthStore } from '@/stores/auth.store'
 
 import DataTable from 'primevue/datatable'
@@ -20,10 +21,12 @@ const isEditing = ref(false)
 const selectedYear = ref<Year | null>(null)
 const formData = ref<(YearPayload & { id?: number }) | null>(null)
 
-const isDeleteModalOpen = ref(false)
-const yearToDeleteId = ref<number | null>(null)
-const yearToDeleteName = ref('')
-const isDeleting = ref(false)
+const isConfirmModalOpen = ref(false)
+const confirmActionType = ref<'delete' | 'toggle'>('delete')
+const targetYear = ref<Year | null>(null)
+const confirmTitle = ref('')
+const confirmMessage = ref('')
+const isProcessingConfirm = ref(false)
 
 onMounted(async () => {
   try {
@@ -48,6 +51,66 @@ const formatDate = (dateStr?: string | null) => {
     return d.toLocaleDateString('pt-PT')
   } catch {
     return dateStr
+  }
+}
+
+const confirmToggleCurrent = (year: Year) => {
+  if (!p('years.update') || isProcessingConfirm.value) return
+  const nextState = !year.isCurrent
+  confirmActionType.value = 'toggle'
+  targetYear.value = year
+  confirmTitle.value = nextState ? 'Activar Ano Lectivo' : 'Desactivar Ano Lectivo'
+  confirmMessage.value = `Tem certeza de que deseja ${nextState ? 'activar' : 'desactivar'} o ano lectivo <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${year.name}&quot;</span>?`
+  isConfirmModalOpen.value = true
+}
+
+const confirmDeleteYear = (year: Year) => {
+  if (!p('years.delete') || isProcessingConfirm.value) return
+  confirmActionType.value = 'delete'
+  targetYear.value = year
+  confirmTitle.value = 'Eliminar Ano Lectivo'
+  confirmMessage.value = `Tem certeza de que deseja eliminar permanentemente o ano lectivo <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${year.name}&quot;</span>? Esta acção não pode ser desfeita.`
+  isConfirmModalOpen.value = true
+}
+
+const closeConfirmModal = () => {
+  if (isProcessingConfirm.value) return
+  isConfirmModalOpen.value = false
+  targetYear.value = null
+}
+
+const handleConfirmAction = async () => {
+  if (!targetYear.value || isProcessingConfirm.value) return
+  isProcessingConfirm.value = true
+
+  const currentTarget = targetYear.value
+
+  try {
+    if (confirmActionType.value === 'toggle') {
+      const nextState = !currentTarget.isCurrent
+      await yearStore.update(currentTarget.id, { isCurrent: nextState })
+      await yearStore.list()
+      showNotification(
+        nextState ? 'Ano lectivo activado com sucesso.' : 'Ano lectivo desactivado com sucesso.',
+        'success'
+      )
+    } else {
+      await yearStore.remove(currentTarget.id)
+      await yearStore.list()
+      showNotification('Ano lectivo eliminado com sucesso.', 'success')
+    }
+
+    isConfirmModalOpen.value = false
+    targetYear.value = null
+  } catch (err: any) {
+    const fallbackError =
+      confirmActionType.value === 'toggle'
+        ? 'Erro ao alterar o estado do ano lectivo.'
+        : 'Erro ao eliminar ano lectivo.'
+    const errorMsg = yearStore.error || err.message || fallbackError
+    showNotification(errorMsg, 'error')
+  } finally {
+    isProcessingConfirm.value = false
   }
 }
 
@@ -85,41 +148,6 @@ const handleSaved = async () => {
   await yearStore.list()
   closeModal()
   showNotification('Ano lectivo guardado com sucesso.', 'success')
-}
-
-const confirmDeleteYear = (year: Year) => {
-  if (!p('years.delete')) return
-  yearToDeleteId.value = year.id
-  yearToDeleteName.value = year.name
-  isDeleteModalOpen.value = true
-}
-
-const closeDeleteModal = () => {
-  if (isDeleting.value) return
-  isDeleteModalOpen.value = false
-  yearToDeleteId.value = null
-  yearToDeleteName.value = ''
-}
-
-const handleDelete = async () => {
-  if (!yearToDeleteId.value) return
-  isDeleting.value = true
-
-  try {
-    await yearStore.remove(yearToDeleteId.value)
-    await yearStore.list()
-
-    isDeleteModalOpen.value = false
-    yearToDeleteId.value = null
-    yearToDeleteName.value = ''
-
-    showNotification('Ano lectivo eliminado com sucesso.', 'success')
-  } catch (err: any) {
-    const errorMsg = yearStore.error || err.message || 'Erro ao eliminar ano lectivo.'
-    showNotification(errorMsg, 'error')
-  } finally {
-    isDeleting.value = false
-  }
 }
 </script>
 
@@ -231,14 +259,40 @@ const handleDelete = async () => {
             <div class="flex items-center gap-1.5" v-if="p('years.update') || p('years.delete')">
               <button
                 v-if="p('years.update')"
-                @click="openEditModal(slotProps.data)"
+                type="button"
+                @click.stop="confirmToggleCurrent(slotProps.data)"
+                :disabled="isProcessingConfirm && targetYear?.id === slotProps.data.id"
+                :title="slotProps.data.isCurrent ? 'Desactivar ano lectivo' : 'Activar ano lectivo'"
+                :class="[
+                  'w-8 h-8 rounded-xl flex items-center justify-center transition-colors disabled:opacity-50',
+                  slotProps.data.isCurrent
+                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-600 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                    : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                ]"
+              >
+                <i
+                  v-if="isProcessingConfirm && targetYear?.id === slotProps.data.id && confirmActionType === 'toggle'"
+                  class="fa-solid fa-spinner animate-spin text-xs"
+                ></i>
+                <i
+                  v-else
+                  :class="['fa-solid text-xs', slotProps.data.isCurrent ? 'fa-toggle-on' : 'fa-toggle-off']"
+                ></i>
+              </button>
+              <button
+                v-if="p('years.update')"
+                type="button"
+                @click.stop="openEditModal(slotProps.data)"
+                title="Editar ano lectivo"
                 class="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 flex items-center justify-center transition-colors hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
               >
                 <i class="fa-solid fa-pen-to-square text-xs"></i>
               </button>
               <button
                 v-if="p('years.delete')"
-                @click="confirmDeleteYear(slotProps.data)"
+                type="button"
+                @click.stop="confirmDeleteYear(slotProps.data)"
+                title="Eliminar ano lectivo"
                 class="w-8 h-8 rounded-xl bg-red-50 dark:bg-red-950/50 text-red-600 flex items-center justify-center transition-colors hover:bg-red-100 dark:hover:bg-red-900/50"
               >
                 <i class="fa-solid fa-trash text-xs"></i>
@@ -259,12 +313,24 @@ const handleDelete = async () => {
     />
 
     <ConfirmDeleteModal
-      :is-open="isDeleteModalOpen"
-      title="Eliminar Ano Lectivo"
-      :message="`Tem certeza de que deseja eliminar permanentemente o ano lectivo <span class='font-semibold text-slate-800 dark:text-slate-200'>&quot;${yearToDeleteName}&quot;</span>? Esta acção não pode ser desfeita.`"
-      :is-deleting="isDeleting"
-      @close="closeDeleteModal"
-      @confirm="handleDelete"
+      :is-open="isConfirmModalOpen"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :is-deleting="isProcessingConfirm"
+      @close="closeConfirmModal"
+      @confirm="handleConfirmAction"
+    />
+
+    <ConfirmAcceptModal
+      :is-open="isConfirmModalOpen && confirmActionType === 'toggle'"
+      :title="confirmTitle"
+      :message="confirmMessage"
+      :confirm-text="targetYear?.isCurrent ? 'Sim, desactivar' : 'Sim, activar'"
+      loading-text="A actualizar..."
+      :variant="targetYear?.isCurrent ? 'amber' : 'emerald'"
+      :is-loading="isProcessingConfirm"
+      @close="closeConfirmModal"
+      @confirm="handleConfirmAction"
     />
   </div>
 </template>
