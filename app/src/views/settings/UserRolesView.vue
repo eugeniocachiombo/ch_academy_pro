@@ -5,6 +5,7 @@ import { useRoleStore } from '@/stores/role.store'
 import { useUserRoleStore } from '@/stores/userRole.store'
 import { useAuthStore } from '@/stores/auth.store'
 import { hideAdminRoles } from '@/helpers/general.helper'
+import { formatCase } from '@/helpers/formatCase.helper'
 
 type Id = number | string
 
@@ -58,7 +59,7 @@ onMounted(async () => {
   } catch {}
 })
 
-const userLabel = (u: any) => u?.name || u?.username || u?.email || `Utilizador #${u?.id}`
+const userLabel = (u: any) => (u?.name && u?.username ? `${formatCase(u.name, 'capitalize')} - ${u.username}` : '') || `Utilizador #${u?.id}`
 
 const totalUsersCount = computed(() => userStore.users.filter((u: any) => u != null).length)
 const totalRolesCount = computed(() => roleStore.roles.filter((r: any) => r != null).length)
