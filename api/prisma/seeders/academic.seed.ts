@@ -28,6 +28,8 @@ export const classesData = [
 ];
 
 export const subjectsData = [
+    { name: "Intervalo", code: "INT" },
+
     { name: "Língua Portuguesa", code: "LP" },
     { name: "Matemática", code: "MAT" },
     { name: "Física", code: "FIS" },
@@ -378,9 +380,10 @@ export async function seedAcademic(tx: any = prisma) {
     }
 
     console.log("\n--- DISCIPLINAS POR CLASSE ---");
+    const intervalSubjectName = "Intervalo";
     for (const [className, subjectNames] of Object.entries(classSubjectsMap)) {
         const classId = classMap.get(className);
-        const uniqueSubjects = Array.from(new Set(subjectNames));
+        const uniqueSubjects = Array.from(new Set([...subjectNames, intervalSubjectName]));
 
         if (!classId) {
             stats.classSubjects.failed += uniqueSubjects.length;
