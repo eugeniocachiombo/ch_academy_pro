@@ -124,8 +124,27 @@ const currentTeacher = computed(() => {
   return teacherStore.teachers.find((t: any) => same(t.id, selectedTeacherId.value!)) || null
 })
 
+const currentKey = computed(() => {
+  if (selectedTeacherId.value == null || selectedYearId.value == null) return null
+  return makeKey(selectedTeacherId.value, selectedYearId.value, selectedGroupconfigId.value)
+})
+
+const isOriginallySaved = (subjectId: Id) => {
+  const key = currentKey.value
+  if (!key) return false
+  const saved = originalAssignmentMap.value[key] || []
+  return saved.some(id => same(id, subjectId))
+}
+
+const isSubjectAssigned = (subjectId: Id) => {
+  const key = currentKey.value
+  if (!key) return false
+  const assigned = assignmentMap.value[key] || []
+  return assigned.some(id => same(id, subjectId))
+}
+
 const filteredSubjects = computed(() => {
-  const q = subjectSearchQuery.value.toLowerCase()
+  const q = subjectSearchQuery.value.toLowerCase().trim()
   const gc: any = currentGroupconfig.value
   const classId = gc?.class_id
 
@@ -138,26 +157,29 @@ const filteredSubjects = computed(() => {
         )
       : null
 
-  return subjectStore.subjects.filter((subj: any) => {
-    if (!subj) return false
-    if (allowedSubjectIds && !allowedSubjectIds.has(String(subj.id))) return false
-    return !q ||
-      subj.name?.toLowerCase().includes(q) ||
-      subj.code?.toLowerCase().includes(q)
-  })
+  return subjectStore.subjects
+    .filter((subj: any) => {
+      if (!subj) return false
+      if (allowedSubjectIds && !allowedSubjectIds.has(String(subj.id))) return false
+      return !q ||
+        subj.name?.toLowerCase().includes(q) ||
+        subj.code?.toLowerCase().includes(q)
+    })
+    .sort((a: any, b: any) => {
+      const aSaved = isOriginallySaved(a.id) ? 1 : 0
+      const bSaved = isOriginallySaved(b.id) ? 1 : 0
+
+      // Disciplinas já marcadas e guardadas aparecem primeiro
+      if (aSaved !== bSaved) return bSaved - aSaved
+
+      return String(a.name || '').localeCompare(String(b.name || ''))
+    })
 })
 
-const currentKey = computed(() => {
-  if (selectedTeacherId.value == null || selectedYearId.value == null) return null
-  return makeKey(selectedTeacherId.value, selectedYearId.value, selectedGroupconfigId.value)
+const allFilteredSelected = computed(() => {
+  if (filteredSubjects.value.length === 0) return false
+  return filteredSubjects.value.every((subj: any) => isSubjectAssigned(subj.id))
 })
-
-const isSubjectAssigned = (subjectId: Id) => {
-  const key = currentKey.value
-  if (!key) return false
-  const assigned = assignmentMap.value[key] || []
-  return assigned.some(id => same(id, subjectId))
-}
 
 const toggleSubject = (subjectId: Id) => {
   const key = currentKey.value
@@ -172,6 +194,37 @@ const toggleSubject = (subjectId: Id) => {
   } else {
     assignmentMap.value[key] = [...currentAssigned, subjectId]
   }
+}
+
+const selectAllFiltered = () => {
+  const key = currentKey.value
+  if (!key || !canEdit()) return
+
+  globalError.value = null
+  successMessage.value = null
+
+  const currentAssigned = [...(assignmentMap.value[key] || [])]
+
+  for (const subj of filteredSubjects.value as any[]) {
+    if (!currentAssigned.some(id => same(id, subj.id))) {
+      currentAssigned.push(subj.id)
+    }
+  }
+
+  assignmentMap.value[key] = currentAssigned
+}
+
+const deselectAllFiltered = () => {
+  const key = currentKey.value
+  if (!key || !canEdit()) return
+
+  globalError.value = null
+  successMessage.value = null
+
+  const currentAssigned = assignmentMap.value[key] || []
+  const filteredIds = new Set(filteredSubjects.value.map((subj: any) => String(subj.id)))
+
+  assignmentMap.value[key] = currentAssigned.filter(id => !filteredIds.has(String(id)))
 }
 
 const saveChanges = async () => {
@@ -320,7 +373,7 @@ const saveChanges = async () => {
     <div class="grid grid-cols-1 lg:grid-cols-4 gap-6">
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-xl space-y-3 lg:col-span-1 h-fit">
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">Selecionar Professor</h2>
-        
+
         <div class="relative w-full">
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
           <input
@@ -345,7 +398,7 @@ const saveChanges = async () => {
             :class="[
               'w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-semibold transition-all text-left',
               same(selectedTeacherId, teacher.id)
-                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30' 
+                ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/30'
                 : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60'
             ]"
           >
@@ -365,6 +418,28 @@ const saveChanges = async () => {
               Disciplinas para: <span class="text-indigo-600 dark:text-indigo-400">{{ currentTeacher ? formatTeacherLabel(currentTeacher) : 'Selecione um professor' }}</span>
             </h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Marque as caixas de seleção correspondentes às disciplinas lecionadas.</p>
+          </div>
+
+          <!-- Marcar / Desmarcar Tudo -->
+          <div v-if="currentKey && canEdit()" class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              @click="selectAllFiltered"
+              :disabled="filteredSubjects.length === 0 || allFilteredSelected"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <i class="fa-solid fa-check-double"></i>
+              <span>Marcar tudo</span>
+            </button>
+            <button
+              type="button"
+              @click="deselectAllFiltered"
+              :disabled="filteredSubjects.length === 0"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+            >
+              <i class="fa-solid fa-xmark"></i>
+              <span>Desmarcar tudo</span>
+            </button>
           </div>
         </div>
 
@@ -408,7 +483,15 @@ const saveChanges = async () => {
                 class="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 h-4 w-4 cursor-pointer"
               />
               <div class="flex-1 truncate">
-                <div class="font-mono text-xs font-bold text-slate-900 dark:text-white">{{ subj.name }}</div>
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs font-bold text-slate-900 dark:text-white truncate">{{ subj.name }}</span>
+                  <span
+                    v-if="isOriginallySaved(subj.id)"
+                    class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                  >
+                    Atribuída
+                  </span>
+                </div>
                 <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">Código: {{ subj.code || 'N/A' }}</div>
               </div>
             </div>
