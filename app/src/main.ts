@@ -8,6 +8,7 @@ import './style.css'
 import App from './App.vue'
 import router from './router'
 import { initTableLabels } from './tableLabels'
+import { ptLocale } from './utils/locale-pt'
 
 // @ts-ignore
 import 'virtual:pwa-register'
@@ -24,6 +25,7 @@ app.use(PrimeVue, {
       darkModeSelector: '.dark',
     },
   },
+  locale: ptLocale,
 })
 
 app.mount('#app')
